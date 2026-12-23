@@ -422,6 +422,7 @@ body.viewer #stitchBtn{display:none}
           </div>
           <label class="check"><input type="checkbox" id="ropeToggle" checked> Rope above the brim</label>
           <button class="btn quiet" id="toneStitch" style="margin-top:10px">Use tone-on-tone stitching</button>
+          <button class="btn quiet" id="crownAll" style="margin-top:10px" title="Make the brim, underbrim, top button, strap and every panel the same color as the crown">Apply crown color to whole hat</button>
         </div>
         <div class="group">
           <span class="label">Crown panels</span>
@@ -447,7 +448,7 @@ body.viewer #stitchBtn{display:none}
     <span class="sc-spacer"></span>
     <button class="btn" type="button" id="sc-uploadBtn">Upload artwork</button>
     <button class="btn quiet" type="button" id="sc-sampleBtn">Use sample</button>
-    <input type="file" id="sc-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
+    <input type="file" id="sc-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg,.svgz,.pdf,.ai,application/pdf" hidden>
   </header>
   <div class="sc-shell">
     <p class="sc-intro" id="sc-intro">Checks whether this art can be embroidered at the size it sits on your cap, what to simplify, and how it will look in thread.</p>
@@ -623,7 +624,7 @@ body.viewer #stitchBtn{display:none}
     </div>
   </div>
 </div>
-<input type="file" id="fileInput" accept="image/*" hidden>
+<input type="file" id="fileInput" accept="image/*,.svg,.svgz,.pdf,.ai,.eps,application/pdf,application/postscript,application/illustrator" hidden>
 <input type="file" id="designFileInput" accept=".json,application/json" hidden>
 <dialog class="designs-dlg" id="designsDlg" aria-labelledby="designsTitle">
   <div class="dlg-body">
@@ -1179,7 +1180,9 @@ function paintCrownCanvas(cv,tex,base,binding,outside){
 
 /* inside seam tape: one strip per seam, each able to carry the custom tape text */
 const tapeMat=new THREE.MeshStandardMaterial({color:lin(shade(colors.crown,isDark(colors.crown)?0.08:-0.04)),roughness:0.9,side:THREE.DoubleSide}); // kept for color sync
-const tapeText={text:'',color:'#1F2225',font:'sans',repeat:false,flip:false};
+const tapeText={text:'',color:'#1F2225',font:'sans',repeat:false,flip:false,img:true};
+// Axis Rize seam tape artwork, repeated along every tape (on by default)
+const TAPE_IMG=new Image();TAPE_IMG.onload=()=>{try{paintTape();}catch(e){}};TAPE_IMG.src='tape-art.png';
 const TAPES=[];
 function buildTape(sv,a0){
   const pos=[],uv=[],idx=[],NAT=70,HW=0.75;let prev=null,len=0,startLen=null;
@@ -1258,6 +1261,9 @@ function paintTape(){
   for(const tp of TAPES){
     const g=tp.cv.getContext('2d'),W=tp.cv.width,Hh=tp.cv.height;
     g.setTransform(1,0,0,1,0,0);g.fillStyle=eff('tape');g.fillRect(0,0,W,Hh);
+    if(tapeText.img&&TAPE_IMG.naturalWidth){const tw=Hh*TAPE_IMG.naturalWidth/TAPE_IMG.naturalHeight;
+      if(tapeText.flip){g.translate(W,Hh);g.rotate(Math.PI);}
+      for(let x=0;x<W;x+=tw)g.drawImage(TAPE_IMG,x,0,tw+0.5,Hh);g.setTransform(1,0,0,1,0,0);}
     if(t){
       const base=Math.round(Hh*0.42),fam=FONTS[tapeText.font].css.replace(/\d+px/,base+'px');
       g.font=fam;g.fillStyle=tapeText.color;g.textAlign='center';g.textBaseline='middle';
@@ -1772,6 +1778,12 @@ function makeSamples(){
   SAMPLES.left=SAMPLES.right=textCanvas('cc','script','#1F2225');
   SAMPLES.backTag=textCanvas('CS','sans','#F4F4F2');
   SAMPLES.inTag=textCanvas('CAP\nSTUDIO','sans','#1F2225');
+  // Axis Rize default: the brand's QR label on the inside tag, until it's removed or a saved design replaces it
+  {const img=new Image();Object.assign(ZONES.inTag,{source:'image',image:img,imageOrig:img,imageName:'Axis Rize QR tag',backing:'tag',backingColor:'#0B0B0B',fill:1/1.36});
+   img.onload=function retry(){if(ZONES.inTag.image!==img)return;try{refreshArt('inTag');syncZoneUI('inTag');}catch(e){setTimeout(retry,300);}};img.src='inside-tag.png';}
+  // Axis Rize default: the compass logo on both side panels in TPU, 3 cm wide and a little toward the front
+  {const img=new Image();for(const k of['left','right'])Object.assign(ZONES[k],{source:'image',image:img,imageOrig:img,imageName:'Axis Rize logo',backing:'tpu',size:3,h:-1});
+   img.onload=function retry(){for(const k of['left','right']){if(ZONES[k].image!==img)continue;try{refreshArt(k);syncZoneUI(k);}catch(e){setTimeout(retry,300);return;}}};img.src='side-logo.png';}
   // underbrim: contour lines
   {const c=document.createElement('canvas');c.width=2000;c.height=800;const g=c.getContext('2d');
    g.strokeStyle='#8E949A';g.lineWidth=3.2;g.lineJoin='round';
@@ -1801,7 +1813,7 @@ function buildArt(key,part='all'){
   else if(z.source==='text'&&z.text.trim())src=textCanvas(z.text,z.font,z.textColor);
   if(!src)return null;
   const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height;if(!sw||!sh)return null;
-  const sc=Math.min(1,1400/Math.max(sw,sh));const w=Math.round(sw*sc),h=Math.round(sh*sc);
+  const cap=(z.source==='image'&&z.vector)?2048:1400,sc=Math.min(1,cap/Math.max(sw,sh));const w=Math.round(sw*sc),h=Math.round(sh*sc);
   const c=document.createElement('canvas'),P=4;let g;
   const FILL_DEF={tag:1/1.36,patch:1/1.32,circle:1/1.12};
   const FILL_START={tag:0.86,patch:0.88,circle:0.96}; // how much of the backing the art fills to begin with
@@ -2031,8 +2043,9 @@ function removeFlatBackground(c){
 }
 // Prepare an uploaded underbrim image so it lines up with the bill.
 function processUnderImage(img){
-  const sc=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));
-  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*sc));c.height=Math.max(1,Math.round(img.naturalHeight*sc));
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height; // a picture, or the canvas vector art is drawn on
+  const sc=Math.min(1,(img.width&&!img.naturalWidth?2400:1800)/Math.max(iw,ih));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(iw*sc));c.height=Math.max(1,Math.round(ih*sc));
   const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);
   const d=g.getImageData(0,0,c.width,c.height).data;let clear=0;for(let i=3;i<d.length;i+=4)if(d[i]<200)clear++;
   const hasAlpha=clear/(c.width*c.height)>0.02;
@@ -2165,7 +2178,7 @@ for(const key of['inTag','inside','under','backTag','back','right','left','front
   s.innerHTML=`<h2>${z.title}</h2><p class="lede">${z.lede}</p>
   <div class="group"><span class="label">Artwork</span>
     <div class="upload"><button class="btn primary" data-act="upload">Upload image</button><button class="btn" data-act="sample">Use sample</button><button class="btn quiet" data-act="clear">Remove</button>
-    <small>PNG or SVG with a transparent background works best. You can also drop a file onto the hat.</small></div>
+    <small>Vector art (SVG, PDF or Illustrator .ai) stays sharp at any size. PNG with a transparent background also works. You can drop a file onto the hat too.</small></div>
     <div class="status" id="${key}-status"></div>
     <div class="bgbox" id="${key}-bgbox" hidden>
       <label class="check"><input type="checkbox" id="${key}-bgon"> Remove background <i class="bgdot" id="${key}-bgdot"></i></label>
@@ -2195,6 +2208,7 @@ for(const key of['inTag','inside','under','backTag','back','right','left','front
         <input type="color" id="tape-color" aria-label="Tape text color"></div>
       <label class="check"><input type="checkbox" id="tape-repeat"> Repeat along the tape</label>
       <label class="check"><input type="checkbox" id="tape-flip"> Flip direction</label>
+      <label class="check"><input type="checkbox" id="tape-img"> Axis Rize tape artwork</label>
       <p class="fitnote">Runs along the seam tape on every panel inside the crown, reading up toward the button. The tape color is above.</p></div>
     <div class="group"><span class="label">Fit</span><div class="seg" id="inside-fit"><button data-v="fill">Fill front panels</button><button data-v="free">Free</button></div>
     <p class="fitnote" id="inside-fitnote"></p></div>`:''}
@@ -2235,7 +2249,7 @@ function syncZoneUI(key){
 function syncStatus(key){
   const z=ZONES[key],el=$(`#${key}-status`);if(!el)return;
   if(key==='under'&&z.source==='image'&&z.note){el.textContent=`${z.imageName||'Your image'}: ${z.note}`;return;}
-  el.textContent=z.source==='sample'?'Showing sample art.':z.source==='image'?`Showing ${z.imageName||'your image'}.`:z.source==='text'&&z.text.trim()?'Showing your text.':'No art in this spot. Upload an image or type text to add some.';
+  el.textContent=z.source==='sample'?'Showing sample art.':z.source==='image'?`Showing ${z.imageName||'your image'}${z.vector?', as sharp vector art':''}.`:z.source==='text'&&z.text.trim()?'Showing your text.':'No art in this spot. Upload an image or type text to add some.';
 }
 let fileTarget='front';
 panels.addEventListener('click',e=>{
@@ -2245,7 +2259,7 @@ panels.addEventListener('click',e=>{
   else if(act==='stitch'){StitchCheck.open(key);}
   else if(act==='sample'){z.source='sample';z.text='';if(key==='under'||key==='inside'){z.fit='fill';z.autoFit=true;}refreshArt(key);syncZoneUI(key);}
   else if(act==='template'){const c=brimTemplate();c.toBlob(bl=>bl&&saveBlob(bl,'underbrim-template.png'),'image/png');}
-  else if(act==='clear'){z.source=null;z.text='';z.image=null;z.imageOrig=null;refreshArt(key);syncZoneUI(key);}
+  else if(act==='clear'){z.source=null;z.text='';z.image=null;z.imageOrig=null;z.vector=null;refreshArt(key);syncZoneUI(key);}
   else if(act==='center'){if(key==='under')applyFit(z.fit);else if(key==='inside')applyInsideFit(z.fit);else Object.assign(z,z.defaults);syncZoneUI(key);updateUV(key);}
   else if(b.parentElement.id==='under-fit'){applyFit(b.dataset.v);syncZoneUI(key);updateUV(key);}
   else if(b.parentElement.id==='inside-fit'){applyInsideFit(b.dataset.v);syncZoneUI(key);updateUV(key);}
@@ -2254,7 +2268,7 @@ panels.addEventListener('click',e=>{
   else if(b.parentElement.id==='inside-which'){z.which=b.dataset.v;syncZoneUI(key);updateVisibility('inside');dirty=true;stopSpin();goView(z.which==='front'?'insideFront':'inside');}
   else if(b.dataset.sub){selectTab(b.dataset.sub,true,true);}
   else if(act==='copyside'){const other=key==='left'?'right':'left',o=ZONES[other];
-    ['size','h','v','rot','fill','backing','backingColor','source','image','imageOrig','imageName','text','font','textColor','bgOn','bgTol','bgHoles','bgColor'].forEach(f=>o[f]=z[f]);
+    ['size','h','v','rot','fill','backing','backingColor','source','image','imageOrig','imageName','vector','text','font','textColor','bgOn','bgTol','bgHoles','bgColor'].forEach(f=>o[f]=z[f]);
     refreshArt(other);syncZoneUI(other);toast('Copied to the '+other+' side');}
   else if(b.parentElement.id==='side-which'){z.which=b.dataset.v;syncZoneUI(key);updateVisibility('side');dirty=true;stopSpin();goView(z.which==='right'?'right':z.which==='both'?'quarter':'left');}
 });
@@ -2335,10 +2349,117 @@ function prepareImage(key,isNew){
   else{z.image=out;if(key==='inside'&&isNew){z.fit='fill';z.autoFit=true;}}
   refreshArt(key);syncZoneUI(key);
 }
+/* ---------- vector art: SVG, PDF and Illustrator (.ai) files ----------
+   The vector file itself is kept with the design (and saved out with the PNGs for your supplier). For the
+   3D preview it's drawn fresh at high resolution, so edges and small text stay sharp at any size. */
+const VEC_PX=3000,VEC_STORE_MAX=12e6; // drawn this many pixels on the long side; files bigger than this aren't stored in the design
+let vecSeq=0;
+function vectorKind(file){
+  const n=(file.name||'').toLowerCase(),t=file.type||'';
+  if(/\.eps$/.test(n)||(t==='application/postscript'&&!/\.ai$/.test(n)))return'eps';
+  if(/\.svgz$/.test(n))return'svgz';
+  if(t==='image/svg+xml'||/\.svg$/.test(n))return'svg';
+  if(t==='application/pdf'||/\.pdf$/.test(n))return'pdf';
+  if(/\.ai$/.test(n)||t==='application/illustrator')return'ai';
+  return null;
+}
+function bytesToDataURL(bytes,mime){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(new Blob([bytes],{type:mime}));});}
+let PDFJS=null;
+function loadPdfJs(){
+  if(PDFJS)return PDFJS;
+  PDFJS=new Promise((res,rej)=>{
+    const done=()=>{const L=window.pdfjsLib||window['pdfjs-dist/build/pdf'];if(!L){PDFJS=null;rej(new Error('pdf reader missing'));return;}
+      L.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(L);};
+    if(window.pdfjsLib){done();return;}
+    const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload=done;sc.onerror=()=>{PDFJS=null;rej(new Error('pdf reader could not load'));};document.head.appendChild(sc);});
+  return PDFJS;
+}
+async function pdfToCanvas(bytes,maxSide){
+  const L=await loadPdfJs();
+  const doc=await L.getDocument({data:bytes.slice(),isEvalSupported:false,disableFontFace:false}).promise;
+  try{const page=await doc.getPage(1),v1=page.getViewport({scale:1}),vp=page.getViewport({scale:maxSide/Math.max(v1.width,v1.height)});
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(vp.width));c.height=Math.max(1,Math.ceil(vp.height));
+    await page.render({canvasContext:c.getContext('2d'),viewport:vp,background:'rgba(0,0,0,0)'}).promise;return c;}
+  finally{try{doc.destroy();}catch(e){}}
+}
+// SVG text -> canvas, drawn at maxSide pixels on its long side
+async function svgToCanvas(text,maxSide){
+  let t=String(text).replace(/^\uFEFF/,'');
+  if(!/<svg[^>]*\sxmlns\s*=/i.test(t))t=t.replace(/<svg\b/i,'<svg xmlns="http://www.w3.org/2000/svg"');
+  if(/xlink:/.test(t)&&!/xmlns:xlink\s*=/.test(t))t=t.replace(/<svg\b/i,'<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
+  const doc=new DOMParser().parseFromString(t,'image/svg+xml'),svg=doc.documentElement;
+  if(!svg||svg.localName!=='svg'||doc.getElementsByTagName('parsererror').length)throw new Error('not an svg');
+  const unit={in:96,cm:37.795,mm:3.7795,pt:4/3,pc:16,px:1,'':1,em:16,ex:8};
+  const len=a=>{const v=(svg.getAttribute(a)||'').trim();if(!v||/%$/.test(v))return 0;const n=parseFloat(v);const u=(v.match(/[a-z]+$/i)||[''])[0].toLowerCase();return isFinite(n)&&n>0?n*(unit[u]||1):0;};
+  let vb=(svg.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number);
+  if(vb.length!==4||vb.some(v=>!isFinite(v))||vb[2]<=0||vb[3]<=0)vb=null;
+  if(!vb){const w=len('width'),h=len('height');
+    if(w&&h)vb=[0,0,w,h];
+    else{ // no size at all: measure the drawing itself
+      const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden';
+      const live=document.importNode(svg,true);host.appendChild(live);document.body.appendChild(host);
+      try{const b=live.getBBox();if(b.width>0&&b.height>0)vb=[b.x,b.y,b.width,b.height];}catch(e){}host.remove();
+      if(!vb)vb=[0,0,1000,1000];}
+    svg.setAttribute('viewBox',vb.join(' '));}
+  const k=maxSide/Math.max(vb[2],vb[3]),W=Math.max(1,Math.round(vb[2]*k)),H=Math.max(1,Math.round(vb[3]*k));
+  svg.setAttribute('width',W);svg.setAttribute('height',H);
+  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+  try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('svg would not draw'));i.src=url;});
+    const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(img,0,0,W,H);return c;}
+  finally{URL.revokeObjectURL(url);}
+}
+function vectorText(v){return new TextDecoder().decode(dataURLBytes(v.data));}
+// a stored vector -> a sharp, trimmed raster for the hat
+async function rasterVector(v,maxSide=VEC_PX){
+  const c=v.kind==='svg'?await svgToCanvas(vectorText(v),maxSide):await pdfToCanvas(dataURLBytes(v.data),maxSide);
+  // art drawn on a solid artboard keeps it, so the background remover can take it out; art on a transparent
+  // artboard is trimmed to the drawing, with a thin clear margin so its own edges are never mistaken for a background
+  const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data;let n=0,op=0;
+  const st=Math.max(1,Math.floor((W+H)/400));const ck=(x,y)=>{n++;if(d[(y*W+x)*4+3]>=128)op++;};
+  for(let x=0;x<W;x+=st){ck(x,0);ck(x,H-1);}for(let y=0;y<H;y+=st){ck(0,y);ck(W-1,y);}
+  if(op>n*0.5)return c;
+  const t=trimAlpha(c);if(t.width<2||t.height<2)throw new Error('empty');
+  const m=Math.max(4,Math.round(Math.max(t.width,t.height)*0.004)),o=document.createElement('canvas');o.width=t.width+2*m;o.height=t.height+2*m;
+  o.getContext('2d').drawImage(t,m,m);return o;
+}
+// read a vector file: returns {vector, canvas}, or throws an Error whose message is meant for the person
+async function readVectorFile(file){
+  const kind=vectorKind(file);
+  if(kind==='eps')throw new Error('EPS files can’t be opened in a browser. Export the art as SVG or PDF (in Illustrator: File › Save As › SVG or Adobe PDF) and upload that.');
+  let bytes=new Uint8Array(await file.arrayBuffer());
+  if(kind==='svgz'){if(typeof DecompressionStream!=='function')throw new Error('This browser can’t open .svgz files. Save the art as a plain .svg instead.');
+    bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+  const head=new TextDecoder('latin1').decode(bytes.subarray(0,1024));
+  let vk=kind==='svgz'?'svg':kind;
+  if(vk==='ai'||vk==='pdf'){
+    if(!/%PDF-/.test(head)){throw new Error(vk==='ai'?'This Illustrator file was saved without PDF compatibility, so it can’t be read here. In Illustrator, use File › Save As, tick “Create PDF Compatible File”, or export as SVG or PDF.':'That PDF couldn’t be read.');}
+    vk='pdf';}
+  const vector={id:++vecSeq,kind:vk,name:file.name,data:await bytesToDataURL(bytes,vk==='svg'?'image/svg+xml':'application/pdf')};
+  let canvas;
+  try{canvas=await rasterVector(vector);}
+  catch(e){if(vk==='pdf'&&/load|missing/.test(e.message||''))throw new Error('The PDF reader couldn’t load. Check your connection, or upload the art as SVG.');
+    throw new Error(vk==='svg'?'That SVG couldn’t be drawn. Try exporting it again from your design app, with fonts converted to outlines.':'That file couldn’t be read. Try exporting the art as SVG or PDF.');}
+  if(vector.data.length>VEC_STORE_MAX)vector.data=null; // too big to keep in the design: the sharp drawing is still used
+  return{vector,canvas};
+}
+async function loadVectorInto(file,key){
+  toast('Opening '+file.name+'…');
+  let r;try{r=await readVectorFile(file);}catch(e){toast(e.message||'That file couldn’t be read.');return;}
+  const z=ZONES[key];z.imageName=file.name;z.source='image';z.text='';z.imageOrig=r.canvas;z.vector=r.vector.data?r.vector:null;z.vectorFile=r.vector.data?null:file.name;
+  prepareImage(key,true);
+  // in vector art a solid color filling the artboard is usually part of the design (a badge, a patch shape), so only
+  // a white artboard is taken out automatically; the background switch below the upload can still remove any other
+  if(z.bgOn&&z.bgColor&&lum(z.bgColor)<0.9){z.bgOn=false;prepareImage(key,false);}
+  toast(z.bgOn?'Removed the white background from '+file.name:'Placed '+file.name+' as vector art');
+  if(activeTab!==key)selectTab(key,true,true);
+}
 function loadFile(file,key){
-  if(!file||!/^image\//.test(file.type)){toast('That file isn’t an image. Use a PNG, JPG, SVG, or WebP.');return;}
+  if(!file)return;
+  const vk=vectorKind(file);if(vk){loadVectorInto(file,key);return;}
+  if(!/^image\//.test(file.type)){toast('That file isn’t artwork. Use SVG, PDF, Illustrator (.ai), PNG, JPG or WebP.');return;}
   const rd=new FileReader();rd.onload=()=>{const img=new Image();img.onload=()=>{
-      const z=ZONES[key];z.imageName=file.name;z.source='image';z.text='';z.imageOrig=img;
+      const z=ZONES[key];z.imageName=file.name;z.source='image';z.text='';z.imageOrig=img;z.vector=null;z.vectorFile=null;
       prepareImage(key,true);
       if(z.bgOn)toast('Removed the background from '+file.name);
       if(activeTab!==key)selectTab(key,true,true);};
@@ -2417,11 +2538,12 @@ function matchColors(){
 $('#matchBtn').addEventListener('click',matchColors);
 
 /* tape text controls */
-function syncTapeUI(){$('#tape-text').value=tapeText.text;$('#tape-font').value=tapeText.font;$('#tape-color').value=tapeText.color;$('#tape-repeat').checked=tapeText.repeat;$('#tape-flip').checked=tapeText.flip;}
-['tape-text','tape-font','tape-color','tape-repeat','tape-flip'].forEach(id=>{const el=$('#'+id);
+function syncTapeUI(){$('#tape-text').value=tapeText.text;$('#tape-font').value=tapeText.font;$('#tape-color').value=tapeText.color;$('#tape-repeat').checked=tapeText.repeat;$('#tape-flip').checked=tapeText.flip;$('#tape-img').checked=!!tapeText.img;}
+$('#tape-img').checked=!!tapeText.img;
+['tape-text','tape-font','tape-color','tape-repeat','tape-flip','tape-img'].forEach(id=>{const el=$('#'+id);
   el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{
     tapeText.text=$('#tape-text').value;tapeText.font=$('#tape-font').value;tapeText.color=$('#tape-color').value;
-    tapeText.repeat=$('#tape-repeat').checked;tapeText.flip=$('#tape-flip').checked;
+    tapeText.repeat=$('#tape-repeat').checked;tapeText.flip=$('#tape-flip').checked;tapeText.img=$('#tape-img').checked;
     loadFont(tapeText.font).then(()=>{paintTape();scheduleCommit();});});});
 
 /* tabs */
@@ -2451,6 +2573,9 @@ function syncColorUI(){$$('[data-color]').forEach(i=>i.value=eff(i.dataset.color
 let colorRaf=0;
 $$('[data-color]').forEach(i=>i.addEventListener('input',()=>{colors[i.dataset.color]=i.value;cancelAnimationFrame(colorRaf);colorRaf=requestAnimationFrame(()=>{applyColors();syncColorUI();});}));
 $('#toneStitch').addEventListener('click',()=>{colors.stitchCrown=colors.stitchBrim=null;applyColors();syncColorUI();});
+// one color for the whole hat: brim, underbrim, button, strap and mesh take the crown color, and every panel follows the crown again
+$('#crownAll').addEventListener('click',()=>{const c=colors.crown;for(const k of['brim','under','button','strap','mesh'])colors[k]=c;
+  for(const [k] of PANELS)colors[k]=null;applyColors();syncColorUI();if(typeof toast==='function')toast('Crown color applied to the whole hat. Undo brings the old colors back.');});
 $('#ropeToggle').addEventListener('change',e=>{ropeOn=e.target.checked;rope.visible=ropeOn;dirty=true;scheduleCommit();});
 $('#perfToggle').addEventListener('change',e=>{perforated=e.target.checked;paintCrown();dirty=true;scheduleCommit();});
 function applyColors(){
@@ -2515,9 +2640,146 @@ function deltaE2000(l1,l2){
   const Sl=1+0.015*Math.pow(Lbp-50,2)/Math.sqrt(20+Math.pow(Lbp-50,2)),Sc=1+0.045*Cbp,Sh=1+0.015*Cbp*T,Rt=-Math.sin(2*dTh*rad)*Rc;
   return Math.sqrt(Math.pow(dLp/Sl,2)+Math.pow(dCp/Sc,2)+Math.pow(dHp/Sh,2)+Rt*(dCp/Sc)*(dHp/Sh));
 }
+/* Full Pantone library, read from Dave's PANTONE colour chart (pantone-colours.com): about 1,040 more solid coated
+   colors on top of the studio's original 185. Where both have a color, the studio's original value is kept. */
+PANTONE.push(...[["Yellow 012 C","FFDE00"],["Blue 072 C","000F9F"],["103 C","C6AD0F"],["104 C","AD9B0C"],["105 C","82750F"],["106 C","F7E859"],["108 C","F9DD16"],["110 C","D8B511"],["111 C","AA930A"],["112 C","99840A"],["113 C","F9E55B"],["114 C","F9E24C"],["115 C","F9E04C"],["117 C","C6A00C"],["118 C","AA8E0A"],["119 C","897719"],["120 C","F9E27F"],["121 C","F9E070"],["122 C","FCD856"],["124 C","E0AA0F"],["125 C","B58C0A"],["126 C","A38205"],["127 C","F4E287"],["128 C","F4DB60"],["129 C","F2D13D"],["131 C","C6930A"],["132 C","9E7C0A"],["133 C","705B0A"],["134 C","FFD87F"],["135 C","FCC963"],["136 C","FCBF49"],["138 C","D88C02"],["139 C","AF7505"],["140 C","7A5B11"],["141 C","F2CE68"],["142 C","F2BF49"],["144 C","E28C05"],["145 C","C67F07"],["146 C","9E6B05"],["147 C","725E26"],["148 C","FFD69B"],["149 C","FCCC93"],["150 C","FCAD56"],["153 C","BC6D0A"],["154 C","995905"],["155 C","F4DBAA"],["156 C","F2C68C"],["157 C","EDA04F"],["159 C","C66005"],["160 C","9E540A"],["161 C","633A11"],["162 C","F9C6AA"],["163 C","FC9E70"],["164 C","FC7F3F"],["167 C","BC4F07"],["168 C","6D3011"],["169 C","F9BAAA"],["170 C","F98972"],["171 C","F9603A"],["174 C","933311"],["175 C","6D3321"],["176 C","F9AFAD"],["177 C","F9827F"],["178 C","F95E59"],["181 C","7C2D23"],["182 C","F9BFC1"],["183 C","FC8C99"],["184 C","FC5E72"],["190 C","FC758E"],["191 C","F4476B"],["194 C","992135"],["196 C","F4C9C9"],["197 C","EF99A3"],["198 C","772D35"],["204 C","ED7A9E"],["207 C","AA0034"],["216 C","7C1E3F"],["217 C","F4BFD1"],["218 C","ED72AA"],["220 C","AA004F"],["221 C","930042"],["222 C","70193D"],["223 C","F993C4"],["224 C","F46BAF"],["225 C","ED2893"],["227 C","AD005B"],["228 C","8C004C"],["229 C","6D213F"],["231 C","FC70BA"],["234 C","AA0066"],["235 C","8E0554"],["236 C","F9AFD3"],["237 C","F484C4"],["238 C","ED4FAF"],["239 C","E0219E"],["240 C","C40F89"],["242 C","7C1C51"],["243 C","F2BAD8"],["244 C","EDA0D3"],["245 C","E87FC9"],["246 C","CC00A0"],["247 C","B7008E"],["248 C","A3057F"],["249 C","7F2860"],["250 C","EDC4DD"],["251 C","E29ED6"],["252 C","D36BC6"],["256 C","E5C4D6"],["257 C","D3A5C9"],["260 C","681E5B"],["261 C","5E2154"],["262 C","542344"],["263 C","E0CEE0"],["264 C","C6AADB"],["275 C","260F54"],["276 C","2B2147"],["277 C","B5D1E8"],["278 C","99BADD"],["297 C","82C6E2"],["304 C","A5DDE2"],["305 C","70CEE2"],["309 C","003F49"],["310 C","72D1DD"],["311 C","28C4D8"],["314 C","00829B"],["316 C","00494F"],["317 C","C9E8DD"],["318 C","93DDDB"],["319 C","4CCED1"],["322 C","007272"],["323 C","006663"],["324 C","AADDD6"],["325 C","56C9C1"],["329 C","006D66"],["330 C","005951"],["331 C","BAEAD6"],["332 C","A0E5CE"],["333 C","5EDDC1"],["334 C","00997C"],["337 C","9BDBC1"],["338 C","7AD1B5"],["339 C","00B28C"],["341 C","007A5E"],["344 C","B5E2BF"],["345 C","96D8AF"],["346 C","70CE9B"],["351 C","B5E8BF"],["352 C","99E5B2"],["353 C","84E2A8"],["358 C","AADD96"],["359 C","A0DB8E"],["360 C","60C659"],["365 C","D3E8A3"],["366 C","C4E58E"],["367 C","AADD6D"],["370 C","568E14"],["371 C","566B21"],["372 C","D8ED96"],["373 C","CEEA82"],["374 C","BAE860"],["377 C","709302"],["378 C","566314"],["379 C","E0EA68"],["380 C","D6E542"],["381 C","CCE226"],["383 C","A3AF07"],["384 C","939905"],["385 C","707014"],["386 C","E8ED60"],["387 C","E0ED44"],["388 C","D6E80F"],["389 C","CEE007"],["391 C","9E9E07"],["392 C","848205"],["393 C","F2EF87"],["394 C","EAED35"],["395 C","E5E811"],["396 C","E0E20C"],["397 C","C1BF0A"],["398 C","AFA80A"],["399 C","998E07"],["400 C","D1C6B5"],["401 C","C1B5A5"],["402 C","AFA593"],["403 C","998C7C"],["404 C","827566"],["405 C","6B5E4F"],["406 C","CEC1B5"],["407 C","B3A7A2"],["408 C","A8998C"],["409 C","99897C"],["410 C","7C6D63"],["411 C","66594C"],["412 C","3D3028"],["413 C","C6C1B2"],["414 C","B5AFA0"],["415 C","A39E8C"],["416 C","8E8C7A"],["417 C","777263"],["418 C","605E4F"],["419 C","282821"],["420 C","D1CCBF"],["421 C","BFBAAF"],["422 C","AFAAA3"],["423 C","96938E"],["424 C","827F77"],["425 C","60605B"],["426 C","2B2B28"],["434 C","E0D1C6"],["435 C","D3BFB7"],["436 C","BCA59E"],["437 C","8C706B"],["438 C","593F3D"],["439 C","493533"],["440 C","3F302B"],["441 C","D1D1C6"],["442 C","BABFB7"],["443 C","A3A8A3"],["444 C","898E8C"],["445 C","565959"],["446 C","494C49"],["447 C","3F3F38"],["448 C","54472D"],["449 C","544726"],["450 C","60542B"],["451 C","ADA07A"],["452 C","C4B796"],["453 C","D6CCAF"],["454 C","E2D8BF"],["455 C","665614"],["456 C","998714"],["457 C","B59B0C"],["458 C","DDCC6B"],["459 C","E2D67C"],["460 C","EADD96"],["461 C","EDE5AD"],["462 C","5B4723"],["463 C","755426"],["464 C","876028"],["465 C","C1A875"],["466 C","D1BF91"],["467 C","DDCCA5"],["468 C","E2D6B5"],["470 C","9B4F19"],["471 C","BC5E1E"],["472 C","EAAA7A"],["473 C","F4C4A0"],["474 C","F4CCAA"],["475 C","F7D3B5"],["477 C","633826"],["478 C","7A3F28"],["479 C","AF8970"],["480 C","D3B7A3"],["481 C","E0CCBA"],["482 C","E5D3C1"],["483 C","6B3021"],["484 C","9B301C"],["485 C","D81E05"],["486 C","ED9E84"],["487 C","EFB5A0"],["488 C","F2C4AF"],["489 C","F2D1BF"],["490 C","5B2626"],["491 C","752828"],["492 C","913338"],["494 C","F2ADB2"],["495 C","F4BCBF"],["496 C","F7C9C6"],["497 C","512826"],["498 C","6D332B"],["499 C","7A382D"],["500 C","CE898C"],["501 C","EAB2B2"],["502 C","F2C6C4"],["503 C","F4D1CC"],["504 C","511E26"],["505 C","661E2B"],["506 C","7A2638"],["507 C","D8899B"],["508 C","E8A5AF"],["509 C","F2BABF"],["510 C","F4C6C9"],["511 C","602144"],["512 C","84216B"],["513 C","9E2387"],["514 C","D884BC"],["515 C","E8A3C9"],["516 C","F2BAD3"],["517 C","F4CCD8"],["518 C","512D44"],["519 C","63305E"],["520 C","703572"],["521 C","B58CB2"],["522 C","C6A3C1"],["523 C","D3B7CC"],["524 C","E2CCD3"],["525 C","512654"],["526 C","68217A"],["527 C","7A1E99"],["528 C","AF72C1"],["529 C","CEA3D3"],["530 C","D6AFD6"],["531 C","E5C6DB"],["532 C","353842"],["533 C","353F5B"],["534 C","3A4972"],["535 C","9BA3B7"],["536 C","ADB2C1"],["537 C","C4C6CE"],["538 C","D6D3D6"],["539 C","003049"],["540 C","00335B"],["541 C","003F77"],["542 C","6693BC"],["543 C","93B7D1"],["544 C","B7CCDB"],["545 C","C4D3DD"],["546 C","0C3844"],["547 C","003F54"],["548 C","004459"],["549 C","5E99AA"],["550 C","87AFBF"],["551 C","A3C1C9"],["552 C","C4D6D6"],["553 C","234435"],["554 C","195E47"],["555 C","076D54"],["556 C","7AA891"],["557 C","A3C1AD"],["558 C","B7CEBC"],["559 C","C6D6C4"],["560 C","2B4C3F"],["561 C","266659"],["562 C","1E7A6D"],["563 C","7FBCAA"],["564 C","82C8BE"],["565 C","BCDBCC"],["566 C","D1E2D3"],["567 C","265142"],["568 C","006B5C"],["569 C","00806F"],["570 C","66C9BB"],["571 C","94DACF"],["572 C","A2DED4"],["573 C","B3E2D9"],["574 C","495928"],["575 C","547730"],["576 C","608E3A"],["577 C","B5CC8E"],["578 C","C6D6A0"],["579 C","C9D6A3"],["580 C","D8DDB5"],["581 C","605E11"],["582 C","878905"],["583 C","AABA0A"],["584 C","CED649"],["585 C","DBE06B"],["586 C","E2E584"],["587 C","E8E89B"],["600 C","F4EDAF"],["601 C","F2ED9E"],["602 C","F2EA87"],["603 C","EDE85B"],["604 C","E8DD21"],["605 C","DDCE11"],["606 C","D3BF11"],["607 C","F2EABC"],["608 C","EFE8AD"],["609 C","EAE596"],["610 C","E2DB72"],["611 C","D6CE49"],["612 C","C4BA00"],["613 C","AFA00C"],["614 C","EAE2B7"],["615 C","E2DBAA"],["616 C","DDD69B"],["617 C","CCC47C"],["618 C","B5AA59"],["619 C","968C28"],["620 C","847711"],["621 C","D8DDCE"],["622 C","C1D1BF"],["623 C","A5BFAA"],["624 C","7FA08C"],["625 C","5B8772"],["626 C","21543F"],["627 C","0C3026"],["628 C","CCE2DD"],["629 C","B2D8D8"],["630 C","8CCCD3"],["631 C","54B7C6"],["632 C","00A0BA"],["633 C","007F99"],["634 C","00667F"],["635 C","BAE0E0"],["636 C","99D6DD"],["637 C","6BC9DB"],["638 C","00B5D6"],["639 C","00A0C4"],["640 C","008CB2"],["641 C","007AA5"],["642 C","D1D8D8"],["643 C","C6D1D6"],["644 C","9BAFC4"],["645 C","7796B2"],["646 C","5E82A3"],["647 C","26547C"],["648 C","00305E"],["649 C","D6D6D8"],["650 C","BFC6D1"],["651 C","9BAABF"],["652 C","6D87A8"],["653 C","335687"],["654 C","0F2B5B"],["655 C","0C1C47"],["656 C","D6DBE0"],["657 C","C1C9DD"],["658 C","A5AFD6"],["659 C","7F8CBF"],["660 C","5960A8"],["661 C","2D338E"],["662 C","0C1975"],["664 C","D8CCD1"],["665 C","C6B5C4"],["666 C","A893AD"],["667 C","7F6689"],["668 C","664975"],["669 C","472B59"],["670 C","F2D6D8"],["671 C","EFC6D3"],["672 C","EAAAC4"],["673 C","E08CB2"],["674 C","D36B9E"],["677 C","EDD6D6"],["678 C","EACCCE"],["679 C","E5BFC6"],["680 C","D39EAF"],["681 C","B7728E"],["682 C","A05175"],["683 C","7F284F"],["684 C","EFCCCE"],["685 C","EABFC4"],["686 C","E0AABA"],["687 C","C9899E"],["688 C","B26684"],["689 C","934266"],["690 C","702342"],["691 C","EFD1C9"],["692 C","E8BFBA"],["693 C","DBA8A5"],["694 C","C98C8C"],["695 C","B26B70"],["696 C","8E4749"],["697 C","7F383A"],["698 C","F7D1CC"],["699 C","F7BFBF"],["700 C","F2A5AA"],["701 C","E8878E"],["702 C","D6606D"],["703 C","B73844"],["704 C","9E2828"],["705 C","F9DDD6"],["706 C","FCC9C6"],["707 C","FCADAF"],["708 C","F98E99"],["709 C","F26877"],["710 C","E04251"],["711 C","D12D33"],["712 C","FFD3AA"],["713 C","F9C9A3"],["714 C","F9BA82"],["715 C","FC9E49"],["716 C","F28411"],["717 C","D36D00"],["718 C","BF5B00"],["721 C","E8B282"],["724 C","8E4905"],["725 C","753802"],["726 C","EDD3B5"],["727 C","E2BF9B"],["728 C","D3A87C"],["729 C","C18E60"],["730 C","AA753F"],["731 C","723F0A"],["732 C","60330A"],["801 C","00AACC"],["802 C","60DD49"],["803 C","FFED38"],["804 C","FF9338"],["806 C","FF0093"],["807 C","D6009E"],["808 C","00B59B"],["809 C","DDE00F"],["810 C","FFCC1E"],["811 C","FF7247"],["812 C","FC2366"],["813 C","E50099"],["814 C","8C60C1"],["901 C","00A8DB"],["902 C","89E872"],["903 C","FFF36E"],["904 C","FFCD8C"],["905 C","FF9DA7"],["906 C","FF7DD6"],["907 C","F86ADA"],["908 C","00AEDD"],["909 C","A7ED8B"],["910 C","FEF28B"],["911 C","FFD9A5"],["912 C","FFACB6"],["913 C","FF93D9"],["914 C","F980DF"],["915 C","00BAE4"],["916 C","B8EEA3"],["917 C","F8F4A2"],["918 C","FFE0C9"],["919 C","FFC0C8"],["920 C","FFAEE3"],["921 C","FCA3E6"],["922 C","00BEA4"],["923 C","ECF167"],["924 C","FFE672"],["925 C","FFAE94"],["926 C","FF85BD"],["927 C","FF77D8"],["928 C","9A7BDB"],["929 C","20C7B1"],["930 C","EFF387"],["931 C","FFE983"],["932 C","FFBBA5"],["933 C","FF9CCB"],["934 C","FF8EE0"],["935 C","AC92E2"],["936 C","69D3C4"],["937 C","F0F3A4"],["938 C","FDEEA8"],["939 C","FFCFBF"],["940 C","FFB7D9"],["941 C","FFA9E6"],["942 C","C1AEE7"],["871 C","A29061"],["872 C","B4975A"],["873 C","A8996E"],["874 C","BB9B69"],["875 C","B99665"],["876 C","B98647"],["877 C","A8A9AD"],["1205 C","F7E8AA"],["1215 C","F9E08C"],["1225 C","FFCC49"],["1235 C","FCB514"],["1245 C","BF910C"],["1255 C","A37F14"],["1265 C","7C6316"],["1345 C","FFD691"],["1355 C","FCCE87"],["1365 C","FCBA5E"],["1375 C","F99B0C"],["1385 C","CC7A02"],["1395 C","996007"],["1405 C","6B4714"],["1485 C","FFB777"],["1495 C","FF993F"],["1505 C","F47C00"],["1525 C","B55400"],["1535 C","8C4400"],["1545 C","4C280F"],["1555 C","F9BF9E"],["1565 C","FCA577"],["1575 C","FC8744"],["1585 C","F96B07"],["1595 C","D15B05"],["1605 C","A04F11"],["1615 C","843F0F"],["1625 C","F9A58C"],["1635 C","F98E6D"],["1645 C","F97242"],["1655 C","F95602"],["1665 C","DD4F05"],["1675 C","A53F0F"],["1685 C","843511"],["1765 C","F99EA3"],["1767 C","F9B2B7"],["1775 C","F9848E"],["1777 C","FC6675"],["1785 C","FC4F59"],["1787 C","F43F4F"],["1788 C","EF2B2D"],["1795 C","D62828"],["1797 C","CC2D30"],["1805 C","AF2626"],["1807 C","A03033"],["1810 C","7C211E"],["1817 C","5B2D28"],["1895 C","FCBFC9"],["1905 C","FC9BB2"],["1915 C","F4547C"],["1925 C","E00747"],["1935 C","C10538"],["1945 C","A80C35"],["1955 C","931638"],["2015 C","FACFA9"],["2016 C","FFB872"],["2017 C","FAAE6C"],["2018 C","FF7800"],["2019 C","DA6D00"],["2020 C","C15600"],["2021 C","9F4914"],["2022 C","FEAB8D"],["2023 C","FE936F"],["2024 C","FD7C56"],["2025 C","FF8C3B"],["2026 C","FA6339"],["2027 C","F45340"],["2028 C","F23300"],["2029 C","F7827E"],["2030 C","E27A74"],["2031 C","DB6965"],["2032 C","D55A57"],["2033 C","CB4644"],["2034 C","ED3B3E"],["2035 C","DD001C"],["2036 C","FABED6"],["2037 C","F796C6"],["2038 C","F462A2"],["2039 C","EB3A87"],["2040 C","E10C5A"],["2041 C","A5244C"],["2042 C","72293C"],["2043 C","ECC5D2"],["2044 C","EA94B6"],["2045 C","E175A0"],["2046 C","D35989"],["2047 C","A8476F"],["2048 C","993B60"],["2049 C","872F4C"],["2050 C","F0D7E5"],["2051 C","DFC1D0"],["2052 C","CB9FB6"],["2053 C","B67F9D"],["2054 C","A2708C"],["2055 C","945E7B"],["2056 C","824867"],["2064 C","E3A2D4"],["2065 C","E0A8DD"],["2066 C","D58ED2"],["2067 C","C46AC2"],["2068 C","B550B4"],["2069 C","A73AA7"],["2070 C","921E94"],["2071 C","C8B2DE"],["2072 C","B996D3"],["2073 C","B196D3"],["2074 C","966ABD"],["2075 C","8867BC"],["2076 C","875AB4"],["2077 C","6F40A2"],["2078 C","B79DBC"],["2079 C","9C7EA4"],["2080 C","9A73AC"],["2081 C","885E9C"],["2082 C","7A4E90"],["2083 C","985FC7"],["2084 C","8137B2"],["2085 C","E0CCE7"],["2086 C","A28BCB"],["2087 C","9C7DD4"],["2088 C","835EC7"],["2089 C","7249BD"],["2090 C","663BB5"],["2091 C","4B18A1"],["2092 C","B9ACD7"],["2093 C","A798C1"],["2094 C","8F7FAE"],["2095 C","7A65B2"],["2096 C","664FA3"],["2097 C","6246BB"],["2098 C","4828A9"],["2099 C","B2A2CB"],["2100 C","A08FCA"],["2101 C","8A75D1"],["2102 C","6659B1"],["2365 C","F7C4D8"],["2375 C","EA6BBF"],["2385 C","DB28A5"],["2395 C","C4008C"],["2405 C","A8007A"],["2415 C","9B0070"],["2425 C","87005B"],["2562 C","D8A8D8"],["2563 C","D1A0CC"],["2567 C","BF93CC"],["2572 C","C687D1"],["2573 C","BA7CBC"],["2577 C","AA72BF"],["2582 C","AA47BA"],["2583 C","9E4FA5"],["2587 C","8E47AD"],["2592 C","930FA5"],["2593 C","872B93"],["2597 C","66008C"],["2602 C","820C8E"],["2603 C","70147A"],["2607 C","5B027A"],["2612 C","701E72"],["2613 C","66116D"],["2617 C","560C70"],["2622 C","602D59"],["2623 C","5B195E"],["2627 C","4C145E"],["2635 C","C9ADD8"],["2645 C","B591D1"],["2655 C","9B6DC6"],["2665 C","894FBF"],["2685 C","56008C"],["2695 C","44235E"],["2705 C","AD9ED3"],["2706 C","D1CEDD"],["2707 C","BFD1E5"],["2708 C","AFBCDB"],["2715 C","937ACC"],["2716 C","A5A0D6"],["2717 C","A5BAE0"],["2718 C","5B77CC"],["2725 C","7251BC"],["2726 C","6656BC"],["2727 C","5E68C4"],["2728 C","3044B5"],["2735 C","4F0093"],["2736 C","4930AD"],["2738 C","2D008E"],["2745 C","3F0077"],["2746 C","3F2893"],["2747 C","1C146B"],["2748 C","1E1C77"],["2755 C","35006D"],["2758 C","192168"],["2765 C","2B0C56"],["2766 C","2B265B"],["2905 C","93C6E0"],["2915 C","60AFDD"],["2925 C","008ED6"],["2935 C","005BBF"],["2945 C","0054A0"],["2955 C","003D6B"],["2965 C","00334C"],["2975 C","BAE0E2"],["2985 C","51BFE2"],["2995 C","00A5DB"],["3005 C","0084C9"],["3015 C","00709E"],["3025 C","00546B"],["3035 C","004454"],["3105 C","7FD6DB"],["3115 C","2DC6D6"],["3125 C","00B7C6"],["3135 C","009BAA"],["3145 C","00848E"],["3155 C","006D75"],["3165 C","00565B"],["3242 C","87DDD1"],["3245 C","8CE0D1"],["3248 C","7AD3C1"],["3252 C","56D6C9"],["3255 C","47D6C1"],["3258 C","35C4AF"],["3262 C","00C1B5"],["3265 C","00C6B2"],["3268 C","00AF99"],["3272 C","00AA9E"],["3275 C","00B2A0"],["3278 C","009B84"],["3282 C","008C82"],["3285 C","009987"],["3288 C","008270"],["3292 C","006056"],["3295 C","008272"],["3298 C","006B5B"],["3302 C","00493F"],["3305 C","004F42"],["3308 C","004438"],["3375 C","8EE2BC"],["3385 C","54D8A8"],["3395 C","00C993"],["3405 C","00B27A"],["3415 C","007C59"],["3425 C","006847"],["3935 C","F2ED6D"],["3945 C","EFEA07"],["3955 C","EDE211"],["3965 C","E8DD11"],["3975 C","B5A80C"],["3985 C","998C0A"],["3995 C","6D6002"],["4485 C","604C11"],["4495 C","877530"],["4505 C","A09151"],["4515 C","BCAD75"],["4525 C","CCBF8E"],["4535 C","DBCEA5"],["4545 C","E5DBBA"],["4635 C","8C5933"],["4645 C","B28260"],["4655 C","C49977"],["4665 C","D8B596"],["4675 C","E5C6AA"],["4695 C","51261C"],["4705 C","7C513D"],["4715 C","99705B"],["4725 C","B5917C"],["4735 C","CCAF9B"],["4745 C","D8BFAA"],["4755 C","E2CCBA"],["4975 C","441E1C"],["4985 C","844949"],["4995 C","A56B6D"],["5005 C","BC8787"],["5015 C","D8ADA8"],["5025 C","E2BCB7"],["5035 C","EDCEC6"],["5115 C","4F213A"],["5125 C","754760"],["5135 C","936B7F"],["5145 C","AD8799"],["5155 C","CCAFB7"],["5165 C","E0C9CC"],["5175 C","E8D6D1"],["5185 C","472835"],["5195 C","593344"],["5205 C","8E6877"],["5215 C","B5939B"],["5225 C","CCADAF"],["5235 C","DDC6C4"],["5245 C","E5D3CC"],["5255 C","35264F"],["5265 C","493D63"],["5275 C","605677"],["5285 C","8C8299"],["5295 C","B2A8B5"],["5305 C","CCC1C6"],["5315 C","DBD3D3"],["5395 C","02283A"],["5405 C","3F6075"],["5415 C","607C8C"],["5425 C","8499A5"],["5435 C","AFBCBF"],["5445 C","C4CCCC"],["5455 C","D6D8D3"],["5463 C","00353A"],["5467 C","193833"],["5473 C","26686D"],["5477 C","3A564F"],["5483 C","609191"],["5487 C","667C72"],["5493 C","8CAFAD"],["5497 C","91A399"],["5503 C","AAC4BF"],["5507 C","AFBAB2"],["5513 C","CED8D1"],["5517 C","C9CEC4"],["5523 C","D6DDD6"],["5527 C","CED1C6"],["5535 C","213D30"],["5545 C","4F6D5E"],["5555 C","779182"],["5565 C","96AA99"],["5575 C","AFBFAD"],["5585 C","C4CEBF"],["5595 C","D8DBCC"],["5605 C","233A2D"],["5615 C","546856"],["5625 C","728470"],["5635 C","9EAA99"],["5645 C","BCC1B2"],["5655 C","C6CCBA"],["5665 C","D6D6C6"],["5743 C","3F4926"],["5747 C","424716"],["5753 C","5E663A"],["5757 C","6B702B"],["5763 C","777C4F"],["5767 C","8C914F"],["5783 C","AAAD75"],["5787 C","B5B58E"],["5793 C","C6C6A5"],["5797 C","D3D1AA"],["5803 C","D8D6B7"],["5807 C","E0DDBC"],["5815 C","494411"],["5825 C","75702B"],["5835 C","9E9959"],["5845 C","B2AA70"],["5855 C","CCC693"],["5865 C","D6CEA3"],["5875 C","E0DBB5"],["7401 C","FEF2D4"],["7402 C","FEECBB"],["7403 C","FEE192"],["7404 C","FEE051"],["7405 C","FEDC00"],["7406 C","FECE00"],["7407 C","E5B53B"],["7408 C","FEC222"],["7409 C","FFB924"],["7410 C","FBBB7D"],["7411 C","FAB062"],["7412 C","E79718"],["7413 C","EB881C"],["7414 C","DE8B18"],["7415 C","FCD7CB"],["7416 C","F58465"],["7417 C","F16548"],["7418 C","E66A5B"],["7419 C","CD6F66"],["7422 C","FDE9E7"],["7423 C","F48E9B"],["7424 C","F06581"],["7425 C","DE386D"],["7426 C","C6094F"],["7428 C","832A37"],["7429 C","E1DBE5"],["7430 C","F7BFD8"],["7431 C","F1ACC8"],["7432 C","DC82A5"],["7433 C","D0577F"],["7434 C","C64976"],["7435 C","A7005B"],["7436 C","F9EEF4"],["7437 C","F1D4E6"],["7438 C","D9B0D2"],["7439 C","C6A8CF"],["7440 C","B19AC9"],["7441 C","A587BE"],["7442 C","8C63B1"],["7443 C","F2F1F7"],["7444 C","D1CFE7"],["7445 C","B3BEDE"],["7446 C","9A9ACC"],["7447 C","65629B"],["7448 C","61516E"],["7449 C","48192B"],["7450 C","D0DBEF"],["7451 C","9FB8E0"],["7452 C","879ED2"],["7453 C","84A8DA"],["7454 C","769FCB"],["7455 C","40759D"],["7456 C","7590C5"],["7457 C","E5F4F9"],["7458 C","8ECFE5"],["7459 C","50B4D4"],["7460 C","00A7E6"],["7461 C","2098D4"],["7462 C","0069AD"],["7463 C","00345C"],["7464 C","C4E8E8"],["7465 C","7BCCC8"],["7466 C","1CBDC9"],["7467 C","00AEC5"],["7468 C","007CB0"],["7469 C","006494"],["7470 C","006890"],["7471 C","B5E0DD"],["7472 C","74CAC7"],["7473 C","2AAEA3"],["7474 C","00919E"],["7475 C","5A9A98"],["7476 C","005957"],["7477 C","005466"],["7478 C","D0E9DE"],["7479 C","73C69C"],["7480 C","63C29C"],["7481 C","65C194"],["7482 C","00B272"],["7483 C","006227"],["7484 C","00653A"],["7485 C","EDF5E7"],["7486 C","CDE5C0"],["7487 C","B6DAA4"],["7488 C","97CE8B"],["7489 C","65B360"],["7490 C","679045"],["7491 C","778E1E"],["7492 C","D4DA90"],["7493 C","C9D5A6"],["7494 C","A9C398"],["7495 C","93A444"],["7496 C","6C8D24"],["7497 C","818126"],["7498 C","404B00"],["7505 C","886531"],["7506 C","FEF0D8"],["7507 C","FEE4B8"],["7508 C","F3D09B"],["7509 C","F1C586"],["7510 C","E2A855"],["7511 C","C27B12"],["7512 C","B26F0E"],["7513 C","F3CEAF"],["7514 C","EEBE97"],["7515 C","DF9F75"],["7516 C","AC650E"],["7517 C","9A5005"],["7518 C","7E5439"],["7519 C","564218"],["7520 C","FDDAC6"],["7521 C","E3B7AC"],["7522 C","D49289"],["7523 C","CD8D7E"],["7524 C","BC6C4F"],["7525 C","B7765C"],["7526 C","AA540F"],["7528 C","E7DED0"],["7529 C","D8CEBF"],["7530 C","B9AB96"],["7531 C","938671"],["7532 C","766340"],["7533 C","4A3800"],["7534 C","E7E0D4"],["7535 C","D2CAB7"],["7536 C","B9B098"],["7537 C","C9CEC1"],["7538 C","AAB5AA"],["7539 C","AAAEA5"],["7540 C","696A6C"],["7541 C","EAEFF2"],["7542 C","C2D1D3"],["7543 C","ACB7BE"],["7544 C","94A0A9"],["7545 C","5B6E7A"],["7546 C","415968"],["7547 C","142732"],["8003 C","949078"],["8021 C","C59E7E"],["8062 C","BA808E"],["8100 C","BCADB9"],["8201 C","96B7C5"],["8281 C","82AEA2"],["8321 C","A0B78F"],["Black 2 C","332F21"],["Black 3 C","212722"],["Black 4 C","31261D"],["Black 5 C","3F2B2E"]]);
+{const NAMED=['Yellow C','Yellow 012 C','Orange 021 C','Warm Red C','Red 032 C','Rubine Red C','Rhodamine Red C','Purple C','Violet C','Blue 072 C','Reflex Blue C','Green C','Black C','Black 2 C','Black 3 C','Black 4 C','Black 5 C','Black 6 C','Black 7 C'];
+ const key=n=>{const k=NAMED.indexOf(n);if(k>=0)return[0,k,''];const m=n.match(/^(\d{3,4}) C$/);return m?[1,+m[1],'']:[2,0,n];};
+ PANTONE.sort((a,b)=>{const x=key(a[0]),y=key(b[0]);return x[0]-y[0]||x[1]-y[1]||x[2].localeCompare(y[2],undefined,{numeric:true});});}
 const PANTONE_LAB=PANTONE.map(([n,h])=>[n,'#'+h,hexToLab('#'+h)]);
 function nearestPantone(hex){const L=hexToLab(hex);let best=null;
   for(const [n,h,lab] of PANTONE_LAB){const d=deltaE2000(L,lab);if(!best||d<best.d)best={name:'PANTONE '+n,hex:h,d};}return best;}
+/* ---------- Pantone-only color choices ----------
+   Every color well in the studio opens a Pantone picker instead of the system color wheel, and shows
+   the Pantone number next to it. Colors that came from older designs or presets and aren't an exact
+   Pantone show the nearest match with "≈" until a Pantone is picked. */
+(function(){
+  const LIST=PANTONE.map(([n,h])=>({n,hex:'#'+h.toUpperCase()}));
+  const BY_HEX=new Map(LIST.map(p=>[p.hex,p]));
+  const short=n=>n.replace(/^(\d\d-\d{4}) TCX .*/,'$1 TCX');
+  // color families for the filter chips, from each color's hue, saturation and lightness
+  const FAMS=[['all','All',null],['red','Red','#D0202E'],['orange','Orange','#F08A24'],['yellow','Yellow','#F6D21E'],['green','Green','#2E9A4E'],['blue','Blue','#1F5FB0'],['purple','Purple','#6E3FA3'],['pink','Pink','#E5679E'],['brown','Brown','#7A5232'],['neutral','Gray','#8D9093']];
+  function famOf(hex){const r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+    const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn,s=d?d/(1-Math.abs(2*l-1)):0;
+    let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360;}
+    if(s<0.14||l<0.09||(l>0.93&&s<0.35)||d<0.07)return'neutral';
+    if(h>=10&&h<42&&(l<0.28||(l<0.45&&s<0.8)))return'brown';
+    if(h<12||h>=345)return l>0.74?'pink':'red';if(h<42)return'orange';if(h<68)return'yellow';if(h<168)return'green';
+    if(h<255)return'blue';if(h<295)return'purple';return'pink';}
+  LIST.forEach(p=>p.fam=famOf(p.hex));
+  let fam='all';
+  // the colors hats are most often made in, shown first: black, white and grays, navies and blues, reds and maroons, greens, khakis and browns
+  const POPULAR=["Black C", "426 C", "11-0601 TCX Bright White", "Cool Gray 1 C", "Cool Gray 4 C", "Cool Gray 7 C", "Cool Gray 9 C", "Cool Gray 11 C", "432 C", "433 C", "2767 C", "289 C", "282 C", "533 C", "7547 C", "286 C", "293 C", "2935 C", "284 C", "291 C", "186 C", "200 C", "485 C", "202 C", "7421 C", "504 C", "1585 C", "123 C", "7406 C", "553 C", "3435 C", "5535 C", "343 C", "348 C", "5743 C", "5747 C", "4675 C", "466 C", "7502 C", "7530 C", "468 C", "4625 C", "7533 C", "7474 C", "2685 C", "1767 C"].map(n=>LIST.find(p=>p.n===n)).filter(Boolean);
+  const css=document.createElement('style');
+  css.textContent=`
+.pms-tag{font:600 11px/1.2 Archivo,system-ui,sans-serif;color:var(--muted);letter-spacing:.01em;white-space:nowrap;margin-left:2px}
+.pms-tag.approx{font-weight:500;font-style:italic}
+.pms-pop{position:fixed;z-index:9000;width:min(360px,calc(100vw - 24px));max-height:min(520px,calc(100vh - 24px));display:flex;flex-direction:column;
+  background:var(--field);color:var(--ink);border:1px solid var(--rule);border-radius:14px;box-shadow:0 18px 50px rgba(20,24,28,.22);overflow:hidden}
+.pms-head{padding:12px 12px 8px;border-bottom:1px solid var(--rule);display:grid;gap:8px}
+.pms-row{display:flex;align-items:center;gap:10px}
+.pms-cur{width:34px;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.12);flex:none}
+.pms-title{font:600 13px/1.25 Archivo,system-ui,sans-serif}.pms-sub{font-size:12px;color:var(--muted)}
+.pms-x{margin-left:auto;border:0;background:var(--chip);color:var(--ink);width:30px;height:30px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer}
+.pms-search{width:100%;box-sizing:border-box;border:1px solid var(--rule);border-radius:9px;padding:8px 10px;font:14px system-ui,sans-serif;background:var(--field);color:var(--ink)}
+.pms-grid{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-rows:max-content;align-content:start;gap:8px}
+.pms-sw{border:1px solid var(--rule);border-radius:9px;background:var(--field);padding:0 0 5px;cursor:pointer;text-align:center;font:600 10.5px/1.2 Archivo,system-ui,sans-serif;color:var(--ink);min-height:56px}
+.pms-sw i{display:block;height:34px;margin-bottom:5px;border-radius:8px 8px 0 0}
+.pms-sw[aria-pressed="true"]{outline:2.5px solid var(--accent);outline-offset:1px}
+.pms-sw.near{box-shadow:inset 0 0 0 1px var(--accent)}
+.pms-sw:focus-visible{outline:2.5px solid var(--accent);outline-offset:1px}
+.pms-empty{grid-column:1/-1;color:var(--muted);font-size:13px;padding:10px 2px}
+.pms-fams{display:flex;flex-wrap:wrap;gap:6px}
+.pms-fams button{flex:none;border:1px solid var(--rule);background:var(--field);color:var(--ink);border-radius:999px;padding:5px 10px;font:600 12px/1 Archivo,system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;gap:5px}
+.pms-fams button i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.pms-fams button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.pms-count{font-size:11.5px;color:var(--muted)}
+.pms-h{grid-column:1/-1;font:600 12px/1.2 Archivo,system-ui,sans-serif;color:var(--muted);margin:4px 0 -2px}
+@media (max-width:600px){.pms-pop{left:8px!important;right:8px;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:auto;max-height:70vh}}`;
+  document.head.appendChild(css);
+
+  // label every color well with its Pantone number
+  const tags=new WeakMap();
+  function tagFor(inp){
+    let t=tags.get(inp);
+    if(!t||!t.isConnected){t=document.createElement('span');t.className='pms-tag';const l=inp.parentElement;
+      if(l&&l.tagName==='LABEL')l.appendChild(t);else inp.insertAdjacentElement('afterend',t);tags.set(inp,t);}
+    return t;
+  }
+  function syncTags(){
+    document.querySelectorAll('input[type="color"]').forEach(inp=>{
+      if(inp.closest('.pms-pop'))return;
+      const v=(inp.value||'#000000').toUpperCase();if(inp._pmsV===v&&tags.get(inp)&&tags.get(inp).isConnected)return;inp._pmsV=v;
+      const t=tagFor(inp),exact=BY_HEX.get(v);
+      if(exact){t.textContent=short(exact.n);t.classList.remove('approx');t.title='PANTONE '+exact.n;}
+      else{const m=nearestPantone(v);t.textContent='≈ '+short(m.name.replace('PANTONE ',''));t.classList.add('approx');t.title='Not a Pantone yet. Nearest: '+m.name+'. Tap the swatch to pick one.';}
+      inp.title=t.title;
+    });
+  }
+  setInterval(syncTags,400);setTimeout(syncTags,50);
+
+  // the picker
+  let pop=null,target=null;
+  function close(){if(pop){pop.remove();pop=null;}if(target){const t=target;target=null;try{t.focus({preventScroll:true});}catch(e){}}
+    document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',onKey,true);}
+  function outside(e){if(pop&&!pop.contains(e.target)&&e.target!==target)close();}
+  function onKey(e){if(e.key==='Escape'){e.preventDefault();close();}}
+  function choose(p){
+    const inp=target;if(!inp)return;
+    inp.value=p.hex.toLowerCase();
+    inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
+    inp._pmsV=null;syncTags();close();
+  }
+  function open(inp){
+    close();target=inp;
+    const v=(inp.value||'#000000').toUpperCase(),exact=BY_HEX.get(v),near=exact?null:nearestPantone(v);
+    const nearN=exact?exact.n:near.name.replace('PANTONE ','');
+    const tg=tags.get(inp),lbl=(inp.closest('label')&&inp.closest('label').textContent.replace(tg?tg.textContent:'','').trim())||(inp.getAttribute('aria-label')||'Color');
+    pop=document.createElement('div');pop.className='pms-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Pantone colors for '+lbl);
+    pop.innerHTML=`<div class="pms-head"><div class="pms-row"><span class="pms-cur" style="background:${v}"></span>
+      <div><div class="pms-title">${lbl.replace(/[<>&]/g,'')}</div><div class="pms-sub">${exact?'PANTONE '+exact.n:'Now '+v+', nearest PANTONE '+nearN}</div></div>
+      <button class="pms-x" type="button" aria-label="Close">×</button></div>
+      <input class="pms-search" type="search" placeholder="Search by number or name, e.g. 186 or black" aria-label="Search Pantone colors">
+      <div class="pms-fams" role="group" aria-label="Color family">${FAMS.map(([k,l,c])=>`<button type="button" data-fam="${k}" aria-pressed="${k===fam}">${c?`<i style="background:${c}"></i>`:''}${l}</button>`).join('')}</div>
+      <div class="pms-count"></div></div>
+      <div class="pms-grid" role="listbox"></div>`;
+    document.body.appendChild(pop);
+    const grid=pop.querySelector('.pms-grid'),search=pop.querySelector('.pms-search');
+    function render(q){
+      q=(q||'').trim().toLowerCase().replace(/^pantone\s*/,'').replace(/^pms\s*/,'');
+      const list=LIST.filter(p=>(fam==='all'||p.fam===fam)&&(!q||p.n.toLowerCase().includes(q)||(/^#?[0-9a-f]{6}$/.test(q)&&p.hex.toLowerCase()==='#'+q.replace('#',''))));
+      pop.querySelector('.pms-count').textContent=list.length+(list.length===1?' color':' colors')+(fam!=='all'||q?' match':' in the library');
+      grid.innerHTML=list.length?'':'<div class="pms-empty">No Pantone in the library matches that.</div>';
+      const add=p=>{const b=document.createElement('button');b.type='button';b.className='pms-sw'+(p.n===nearN&&!exact?' near':'');
+        b.setAttribute('role','option');b.setAttribute('aria-pressed',String(!!exact&&p.n===exact.n));b.title='PANTONE '+p.n+'  '+p.hex;
+        b.innerHTML=`<i style="background:${p.hex}"></i>${short(p.n)}`;b.addEventListener('click',()=>choose(p));grid.appendChild(b);};
+      const head=t=>{const h=document.createElement('div');h.className='pms-h';h.textContent=t;grid.appendChild(h);};
+      if(!q&&fam==='all'&&POPULAR.length){head('Popular hat colors');POPULAR.forEach(add);head('All colors');}
+      list.forEach(add);
+    }
+    render('');
+    search.addEventListener('input',()=>render(search.value));
+    pop.querySelectorAll('.pms-fams button').forEach(b=>b.addEventListener('click',()=>{fam=b.dataset.fam;
+      pop.querySelectorAll('.pms-fams button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render(search.value);grid.scrollTop=0;}));
+    search.addEventListener('keydown',e=>{if(e.key==='Enter'){const f=grid.querySelector('.pms-sw');if(f){e.preventDefault();f.click();}}});
+    pop.querySelector('.pms-x').addEventListener('click',close);
+    // place it next to the swatch on wide screens; phones get a bottom sheet from the CSS
+    const r=inp.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
+    let x=Math.min(window.innerWidth-pw-12,Math.max(12,r.left)),y=r.bottom+8;
+    if(y+ph>window.innerHeight-12)y=Math.max(12,r.top-ph-8);
+    pop.style.left=x+'px';pop.style.top=y+'px';
+    const sel=grid.querySelector('[aria-pressed="true"]')||grid.querySelector('.near');if(sel)sel.scrollIntoView({block:'center'});
+    if(window.matchMedia('(pointer:fine)').matches)search.focus({preventScroll:true});else (sel||grid.firstChild).focus({preventScroll:true});
+    setTimeout(()=>{document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',onKey,true);},0);
+  }
+  // take over every color well, including ones built later
+  const isWell=el=>el&&el.matches&&el.matches('input[type="color"]')&&!el.disabled&&!el.closest('.pms-pop');
+  document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('input[type="color"]');
+    // a click on the well's label also opens the system picker, so catch that too
+    const viaLabel=!el&&e.target.closest&&e.target.closest('label');const inp=el||(viaLabel&&viaLabel.querySelector('input[type="color"]'));
+    if(!isWell(inp))return;e.preventDefault();e.stopPropagation();open(inp);},true);
+  document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&isWell(e.target)){e.preventDefault();open(e.target);}},true);
+})();
 function colorSpecRows(){
   const rows=[],add=(section,part,hex)=>{if(hex)rows.push([section,part,hex.toUpperCase()]);};
   const recolored=PANELS.some(([k])=>colors[k]);
@@ -3253,6 +3515,9 @@ saveBtn.addEventListener('click',async()=>{
   if(!files.length){toast('The images couldn’t be created. Try again.');return;}
   try{files.push(...colorSpecFiles());}catch(e){console.warn('color spec skipped',e);}
   try{files.push(...dimensionFiles());}catch(e){console.warn('dimension spec skipped',e);}
+  try{for(const k of ZONE_KEYS){const z=ZONES[k];if(z.source==='image'&&z.vector&&z.vector.data){ // original vector artwork, ready for the decorator
+    const ext=z.vector.kind==='svg'?'svg':'pdf',base=(z.vector.name||k).replace(/\.[a-z0-9]+$/i,'').replace(/[^a-z0-9-_ ]/gi,'').trim().replace(/\s+/g,'-')||k;
+    files.push({name:'cap-art-'+k+'-'+base+'.'+ext,data:dataURLBytes(z.vector.data)});}}}catch(e){console.warn('vector art skipped',e);}
   saveBlob(makeZip(files),'cap-mockup-views.zip');
 });
 async function saveBlob(blob,filename){
@@ -3271,7 +3536,8 @@ async function saveBlob(blob,filename){
 
 /* ---------- saved designs ---------- */
 const ZONE_KEYS=['front','left','right','back','backTag','under','inside','inTag'];
-const ZONE_FIELDS=['size','h','v','rot','fill','onBrim','backing','backingColor','source','text','font','textColor','which','fit','note','imageName','bgOn','bgTol','bgHoles','bgColor'];
+for(const k of ZONE_KEYS)if(ZONES[k]&&ZONES[k].vector===undefined)ZONES[k].vector=null; // so undo knows when a spot had no vector art
+const ZONE_FIELDS=['size','h','v','rot','fill','onBrim','backing','backingColor','source','text','font','textColor','which','fit','note','imageName','bgOn','bgTol','bgHoles','bgColor','vector'];
 function imageToDataURL(img){
   if(!img)return null;const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;if(!w||!h)return null;
   const sc=Math.min(1,2000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*sc);c.height=Math.round(h*sc);
@@ -3295,6 +3561,11 @@ async function restoreDesign(d){
   for(const k of ZONE_KEYS){const z=ZONES[k],o=d.zones[k];if(!o)continue;
     ZONE_FIELDS.forEach(f=>{if(o[f]!==undefined)z[f]=o[f];});
     z.image=o.image?await loadImg(o.image):null;z.imageOrig=z.image;
+    if(o.vector&&o.vector.data&&z.source==='image'){ // vector art: draw it fresh and sharp instead of using the saved picture
+      try{const v=Object.assign({},o.vector,{id:++vecSeq}),c=await rasterVector(v);z.vector=v;z.imageOrig=c;
+        if(k!=='under'){let out=c;if(z.bgOn){const r=removeBackground(c,z.bgTol,z.bgHoles);if(r){out=r.canvas;z.bgColor=r.color;}}z.image=out;}
+      }catch(e){z.vector=o.vector;}}
+    else if(!o.vector)z.vector=null;
     if(z.source==='image'&&!z.image)z.source=null;
     z.autoFit=false;refreshArt(k);syncZoneUI(k);}
   Object.assign(tapeText,{text:'',color:'#1F2225',font:'sans',repeat:false,flip:false},d.tapeText||{});syncTapeUI();
@@ -3377,7 +3648,7 @@ function takeSnap(){
   const zones={};
   for(const k of ZONE_KEYS){const z=ZONES[k],o={};ZONE_FIELDS.forEach(f=>{if(z[f]!==undefined)o[f]=z[f];});o.image=z.image;o.imageOrig=z.imageOrig;zones[k]=o;}
   const snap={colors:{...colors},perforated,ropeOn,zones,tapeText:{...tapeText}};
-  snap.sig=JSON.stringify(snap,(key,val)=>key==='image'||key==='imageOrig'?imgId(val):val);
+  snap.sig=JSON.stringify(snap,(key,val)=>key==='image'||key==='imageOrig'?imgId(val):key==='vector'?(val?val.id||1:0):val);
   return snap;
 }
 let undoCurrent=null;
@@ -4906,7 +5177,14 @@ function updateMixUI() {
 function setBusy(on, text) { $('#sc-busy').hidden = !on; if (text) $('#sc-busyText').textContent = text; }
 function showError(msg) { const el = $('#sc-stageErr'); el.textContent = msg; el.hidden = false; }
 function scLoadFile(file) {
-  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { showError('Choose a PNG, JPG, WebP, GIF or SVG image.'); return; }
+  const vk = vectorKind(file);
+  if (vk) {
+    setBusy(true, 'Reading vector art…');
+    readVectorFile(file).then(r => { S.upload = { name: file.name, src: sourceFromDrawable(r.canvas, r.canvas.width, r.canvas.height, true) }; useUpload(); })
+      .catch(e => { setBusy(false); showError(e.message || 'That file could not be read. Try exporting it as SVG or PNG.'); });
+    return;
+  }
+  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { showError('Choose SVG, PDF, Illustrator (.ai), PNG, JPG, WebP or GIF artwork.'); return; }
   setBusy(true, 'Reading file…');
   const url = URL.createObjectURL(file), img = new Image();
   img.onload = () => {
@@ -5097,7 +5375,7 @@ function zoneInfo(key) {
   let seam = (key === 'front' && SEAM_FRONT) || ((key === 'back' || key === 'backTag') && SEAM_BACK);
   const seamU = ((0.5 - z.h / z.size) * cw - x0) / (x1 - x0 + 1);
   if (seamU < 0.02 || seamU > 0.98 || Math.abs(z.rot) > 8) seam = false;
-  const vec = z.source === 'text' || z.source === 'sample' || /\.svg$/i.test(z.imageName || '');
+  const vec = z.source === 'text' || z.source === 'sample' || (z.source === 'image' && !!z.vector) || /\.(svg|pdf|ai)$/i.test(z.imageName || '');
   return { key, art, vec, box: { w, h }, seam, seamU, seamName, bbox: { x0, y0, x1, y1, cw, ch } };
 }
 function fillSources() {
@@ -5190,7 +5468,7 @@ function putOnHat() {
   const want = Math.round(wCm * 10) / 10;
   z.size = Math.round(clamp(wCm, z.ranges.size[0], z.ranges.size[1]) * 100) / 100;
   const resized = Math.abs(z.size - wCm) > 0.05;
-  Object.assign(z, { source: 'image', text: '', image: art, imageOrig: art, imageName: 'Simplified for embroidery', bgOn: false, bgColor: null, backing: 'embroidered', fill: null });
+  Object.assign(z, { source: 'image', text: '', image: art, imageOrig: art, vector: null, imageName: 'Simplified for embroidery', bgOn: false, bgColor: null, backing: 'embroidered', fill: null });
   refreshArt(key); syncZoneUI(key);
   close(); selectTab(key, true, true);
   toast(resized ? `Put the simplified art on the ${SPOT_NAME[key]} at ${z.size.toFixed(1)} cm wide (it was checked at ${want} cm, outside what this spot allows). Check it again at this size.` : `Put the simplified art on the ${SPOT_NAME[key]} as embroidery. Undo brings back the original.`);

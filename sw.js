@@ -1,6 +1,6 @@
 /* Cap studio service worker: makes the app installable and lets it open offline.
    Bump VERSION whenever you upload a new index.html so returning visitors get the update. */
-const VERSION = 'cap-studio-v33';
+const VERSION = 'cap-studio-v34';
 const SHELL = [
   './',
   './index.html',
@@ -9,7 +9,10 @@ const SHELL = [
   './icons/icon-512.png',
   './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
-  './icons/favicon-32.png'
+  './icons/favicon-32.png',
+  './inside-tag.png',
+  './tape-art.png',
+  './side-logo.png'
 ];
 // Third-party files the app needs: the 3D engine and the fonts
 const VENDOR = ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];

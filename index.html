@@ -162,12 +162,22 @@ body.viewer .stage{height:100%}
   .brand h1{font-size:24px}
   .brand p{display:none}
   .tools .btn span.lbl{display:none}
+  .tools{left:12px;right:12px;top:12px;justify-content:flex-end;gap:6px}
+  .tools .btn.tb2{display:none}
+  .tools #moreBtn{display:inline-flex}
+  .brand{top:58px;left:14px}
 }
+#moreBtn{display:none}
+.more-menu{position:absolute;right:12px;top:58px;z-index:20;display:flex;flex-direction:column;gap:4px;min-width:200px;padding:6px;
+  background:var(--panel);border:1px solid var(--rule);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.more-menu button{appearance:none;border:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:600;text-align:left;padding:11px 12px;border-radius:8px;cursor:pointer}
+.more-menu button:hover,.more-menu button:focus-visible{background:var(--chip)}
+.more-menu button:disabled{opacity:.4}
 @media (prefers-reduced-motion: reduce){ .toast{transition:none} }
 </style>
 <style>
 /* ---------- Stitch check: the embroidery checker, a full-screen mode of the studio ---------- */
-body.viewer #stitchBtn{display:none}
+body.viewer #stitchBtn,body.viewer #orderTopBtn,body.viewer #moreBtn{display:none}
 .sc-view{position:fixed;inset:0;z-index:45;overflow:auto;background:var(--panel);color:var(--ink);
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #sc-view{--sc-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -347,8 +357,11 @@ body.viewer #stitchBtn{display:none}
       <button class="btn" id="installBtn" hidden title="Install Cap studio as an app">Install app</button>
       <button class="btn" id="patternBtn" title="Download flat sewing patterns for every panel (DXF, SVG, PNG) and a cut list">Patterns</button>
       <button class="btn" id="videoBtn" title="Save a 360° video of the hat, including a pass underneath, as an MP4">360° video</button>
+      <button class="btn" id="orderTopBtn" title="Supplier order details, with your notes">Order sheet</button>
+      <button class="btn" id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">More</button>
       <button class="btn primary" id="saveBtn" title="Save the hat from eight angles as PNG images, plus labeled color callout sheets, a to-scale dimension sheet, the supplier order details and the artwork files">Save PNGs</button>
     </div>
+    <div class="more-menu" id="moreMenu" role="menu" hidden></div>
     <nav class="views" aria-label="Camera views">
       <button data-view="front">Front</button>
       <button data-view="quarter" aria-pressed="true">Three-quarter</button>
@@ -425,6 +438,9 @@ body.viewer #stitchBtn{display:none}
         <div class="group">
           <span class="label">Export</span>
           <label class="check" style="margin-top:0"><input type="checkbox" id="transparentToggle"> Transparent background on saved PNG</label>
+          <label class="label" for="orderNotes" style="display:block;font-size:13px;font-weight:650;margin:14px 0 6px">Notes for the supplier</label>
+          <textarea id="orderNotes" rows="4" placeholder="For example: front logo in 3D puff embroidery, side logos flat; sample before bulk order" style="width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:9px;padding:8px 10px;resize:vertical"></textarea>
+          <p class="fitnote" style="margin-top:4px">Added at the end of the order details, and saved with the design.</p>
           <button class="btn" id="orderBtn" style="margin-top:12px">Order details for supplier</button>
           <p class="fitnote">Everything a factory needs to quote and make this cap, as text you can paste into an Alibaba message. It’s also saved with Save PNGs.</p>
         </div>
@@ -436,7 +452,9 @@ body.viewer #stitchBtn{display:none}
 <dialog class="designs-dlg" id="orderDlg" aria-labelledby="orderTitle">
   <div class="dlg-body">
     <div class="dlg-head"><h2 id="orderTitle">Order details for supplier</h2><button class="btn quiet" id="orderClose" aria-label="Close">Close</button></div>
-    <p class="empty" style="margin:0">Paste this into your message to the supplier, and attach the PNGs and artwork files from Save PNGs.</p>
+    <label for="orderNotes2" style="display:block;font-size:13px;font-weight:650;margin:0">Your notes for the supplier</label>
+    <textarea id="orderNotes2" rows="3" placeholder="For example: front logo in 3D puff embroidery, side logos flat" style="width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:9px;padding:8px 10px;resize:vertical"></textarea>
+    <p class="empty" style="margin:0">Your notes are added at the end below and saved with the design. Paste the text into your message to the supplier, and attach the PNGs and artwork files from Save PNGs.</p>
     <textarea id="orderText" readonly spellcheck="false" style="width:100%;min-height:46vh;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:9px;padding:10px;resize:vertical"></textarea>
     <div class="dlg-foot"><button class="btn primary" id="orderCopy">Copy to clipboard</button><button class="btn" id="orderSave">Download as text file</button></div>
   </div>
@@ -3590,6 +3608,11 @@ function artFileName(k){const z=ZONES[k];if(z.source!=='image'||!(z.imageOrig||z
 function fullResPNG(img){if(!img)return null;const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;if(!w||!h)return null;
   const sc=Math.min(1,4000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*sc);c.height=Math.round(h*sc);
   c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/png');}
+let orderNotes='';
+// the notes box appears in the Style tab and in the order sheet window; both edit the same notes
+for(const id of['orderNotes','orderNotes2']){const nt=$('#'+id);if(nt)nt.addEventListener('input',()=>{orderNotes=nt.value;
+  for(const o of['orderNotes','orderNotes2']){const e=$('#'+o);if(e&&e!==nt)e.value=orderNotes;}
+  if(id==='orderNotes2'){clearTimeout(nt._t);nt._t=setTimeout(()=>{try{$('#orderText').value=orderDetailsText();}catch(e){}},250);}});}
 function orderDetailsText(){
   const L=[],P=t=>L.push(t),styleName={camp:'Camp cap',trucker:'Trucker cap',sixpanel:'6-panel cap',flat:'Flat brim snapback',dad:'Dad hat',bucket:'Bucket hat',visor:'Low crown visor',hvisor:'High crown visor'}[STYLE]||'5-panel cap';
   const name=($('#designName')&&$('#designName').value.trim())||'';
@@ -3645,13 +3668,29 @@ function orderDetailsText(){
     P(label+': '+(loop?'woven loop label sewn into the back opening beside the closure, about '+inCm(LOOP.w)+' × '+inCm(loopTagH()):'woven label, '+dims(k))+', label '+col(z.backingColor)+'. File: '+file(k));};
   tagLine('inTag','Inside tag');
   tagLine('backTag','Back tag');
+  if(orderNotes.trim()){P('');P('Notes:');for(const line of orderNotes.trim().split(/\r?\n/))P(line.trim()?(/^[-•*]\s/.test(line.trim())?'- '+line.trim().replace(/^[-•*]\s+/,''):'- '+line.trim()):'');}
   return L.join('\n');
 }
 function openOrderDetails(){
   const dlgO=$('#orderDlg');let txt='';try{txt=orderDetailsText();}catch(e){console.warn(e);txt='The order details couldn’t be put together. Try again after the hat finishes loading.';}
-  $('#orderText').value=txt;if(dlgO.showModal)dlgO.showModal();else dlgO.setAttribute('open','');
+  $('#orderText').value=txt;{const n2=$('#orderNotes2');if(n2)n2.value=orderNotes;}if(dlgO.showModal)dlgO.showModal();else dlgO.setAttribute('open','');
 }
 $('#orderBtn').addEventListener('click',openOrderDetails);
+/* On a phone the toolbar keeps Undo, Redo, More and Save PNGs; everything else lives in the More menu. */
+(function(){
+  const SECOND=[['orderTopBtn','Order sheet and notes'],['designsBtn','Designs'],['spinBtn','Spin'],['stitchBtn','Stitch check'],['videoBtn','360° video'],['patternBtn','Patterns'],['installBtn','Install app']];
+  for(const [id] of SECOND){const b=$('#'+id);if(b)b.classList.add('tb2');}
+  const more=$('#moreBtn'),menu=$('#moreMenu');if(!more||!menu)return;
+  const close=()=>{menu.hidden=true;more.setAttribute('aria-expanded','false');};
+  more.addEventListener('click',e=>{e.stopPropagation();if(!menu.hidden){close();return;}
+    menu.innerHTML='';
+    for(const [id,label] of SECOND){const b=$('#'+id);if(!b||b.hidden||getComputedStyle(b.parentElement).display==='none')continue;
+      const it=document.createElement('button');it.setAttribute('role','menuitem');it.textContent=id==='spinBtn'&&b.getAttribute('aria-pressed')==='true'?'Stop spinning':label;it.disabled=b.disabled;
+      it.addEventListener('click',()=>{close();b.click();});menu.appendChild(it);}
+    menu.hidden=false;more.setAttribute('aria-expanded','true');const f=menu.querySelector('button');if(f)f.focus();});
+  document.addEventListener('click',e=>{if(!menu.hidden&&!menu.contains(e.target))close();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){close();more.focus();}});
+})();$('#orderTopBtn').addEventListener('click',openOrderDetails);
 $('#orderClose').addEventListener('click',()=>$('#orderDlg').close());
 $('#orderCopy').addEventListener('click',async()=>{const ta=$('#orderText');let ok=false;
   try{await navigator.clipboard.writeText(ta.value);ok=true;}catch(e){}
@@ -3717,7 +3756,7 @@ function loadImg(src){return new Promise(r=>{const i=new Image();i.onload=()=>r(
 function serializeDesign(){
   const zones={};
   for(const k of ZONE_KEYS){const z=ZONES[k],o={};ZONE_FIELDS.forEach(f=>{if(z[f]!==undefined)o[f]=z[f];});o.image=imageToDataURL(z.image);zones[k]=o;}
-  return{style:STYLE,colors:{...colors},perforated,ropeOn,zones,tapeText:{...tapeText},dims:dimsNow(),closure:CLOSURE};
+  return{style:STYLE,colors:{...colors},perforated,ropeOn,zones,tapeText:{...tapeText},dims:dimsNow(),closure:CLOSURE,notes:orderNotes};
 }
 async function restoreDesign(d){
   if(!d||!d.zones)throw new Error('bad');
@@ -3739,6 +3778,7 @@ async function restoreDesign(d){
     if(z.source==='image'&&!z.image)z.source=null;
     z.autoFit=false;refreshArt(k);syncZoneUI(k);}
   Object.assign(tapeText,{text:'',color:'#1F2225',font:'sans',repeat:false,flip:false},d.tapeText||{});syncTapeUI();
+  orderNotes=typeof d.notes==='string'?d.notes:'';for(const id of['orderNotes','orderNotes2']){const nt=$('#'+id);if(nt)nt.value=orderNotes;}
   applyColors();syncColorUI();dirty=true;
 }
 function designThumb(){

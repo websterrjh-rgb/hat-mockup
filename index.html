@@ -637,7 +637,13 @@ body.viewer #stitchBtn{display:none}
     <div class="dlg-foot">
       <button class="btn" id="designExport">Download design file</button>
       <button class="btn" id="designImport">Open design file</button>
-      <small>Saved designs stay in this browser on this device. Download a design file to keep a copy, move it to another device, or send it to someone.</small>
+      <small>Download a design file to keep a copy or send it to someone.</small>
+    </div>
+    <div class="dlg-foot" id="syncBox">
+      <strong style="flex-basis:100%;font-size:14px">Sync across your devices</strong>
+      <div id="syncOffRow" style="display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%"><input type="password" id="syncToken" placeholder="Paste your GitHub token" autocomplete="off" spellcheck="false" style="flex:1;min-width:180px"><button class="btn primary" id="syncConnect">Connect</button></div>
+      <div id="syncOnRow" hidden style="display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%"><button class="btn" id="syncNow">Sync now</button><button class="btn quiet" id="syncDisconnect">Disconnect this device</button></div>
+      <small id="syncStatus"></small>
     </div>
   </div>
 </dialog>
@@ -3767,21 +3773,105 @@ async function renderDesignList(){
     open.addEventListener('click',async()=>{try{await restoreDesign(it.design);$('#designName').value=it.name;dlg.close();toast('Opened '+it.name);}catch(e){toast('That design couldn’t be opened.');}});
     const del=document.createElement('button');del.className='btn quiet';del.textContent='Delete';let armed=false;
     del.addEventListener('click',async()=>{if(!armed){armed=true;del.textContent='Confirm delete';setTimeout(()=>{armed=false;del.textContent='Delete';},3000);return;}
-      try{await IDB.del(it.id);toast('Deleted '+it.name);renderDesignList();}catch(e){toast('That design couldn’t be deleted.');}});
+      try{await IDB.del(it.id);const t=gsTomb();t[it.id]=Date.now();gsSetTomb(t);toast('Deleted '+it.name);renderDesignList();gsSoon();}catch(e){toast('That design couldn’t be deleted.');}});
     acts.append(open,del);li.append(img,meta,acts);listEl.appendChild(li);
   }
 }
-$('#designsBtn').addEventListener('click',()=>{$('#dlgStatus').textContent='';renderDesignList();if(!$('#designName').value)$('#designName').value='';dlg.showModal();});
+$('#designsBtn').addEventListener('click',()=>{$('#dlgStatus').textContent='';renderDesignList();gsUI();if(GSYNC.token)gsSync(true);if(!$('#designName').value)$('#designName').value='';dlg.showModal();});
 $('#designsClose').addEventListener('click',()=>dlg.close());
 $('#designSave').addEventListener('click',async()=>{
   const name=($('#designName').value||'').trim()||('Design '+new Date().toLocaleDateString());
   try{
     const items=await IDB.all();const same=items.find(i=>i.name.toLowerCase()===name.toLowerCase());
     const rec={id:same?same.id:(Date.now().toString(36)+Math.random().toString(36).slice(2,7)),name,updated:Date.now(),thumb:designThumb(),design:serializeDesign()};
-    await IDB.put(rec);$('#designName').value=name;toast(same?'Updated '+name:'Saved '+name);renderDesignList();
+    await IDB.put(rec);$('#designName').value=name;toast(same?'Updated '+name:'Saved '+name);renderDesignList();gsSoon();
   }catch(e){toast('The design couldn’t be saved here. Use “Download design file” instead.');}
 });
 $('#designName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#designSave').click();}});
+/* ---------- sync saved designs across devices ----------
+   Designs are kept in a secret gist on the user's own GitHub account: one file per design plus a small
+   index of names, save times and deletions. Each device keeps its own copy in the browser and merges
+   with the gist (the newest save of each design wins, deletions included), so it works offline too.
+   The token is stored only in this browser. */
+const GSYNC={token:null,gist:null,busy:false,again:false,timer:0,last:0};
+const GS_DESC='Cap studio designs (synced)',GS_INDEX='cap-studio-index.json';
+try{GSYNC.token=localStorage.getItem('capGistToken')||null;GSYNC.gist=localStorage.getItem('capGistId')||null;GSYNC.last=+localStorage.getItem('capGistLast')||0;}catch(e){}
+function gsTomb(){try{return JSON.parse(localStorage.getItem('capDeleted')||'{}')||{};}catch(e){return{};}}
+function gsSetTomb(t){try{localStorage.setItem('capDeleted',JSON.stringify(t));}catch(e){}}
+const gsName=id=>'design-'+String(id).replace(/[^a-z0-9_-]/gi,'')+'.json';
+async function gh(path,opt={}){
+  const headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+GSYNC.token,'X-GitHub-Api-Version':'2022-11-28'};if(opt.body)headers['Content-Type']='application/json';
+  let r;try{r=await fetch('https://api.github.com'+path,{...opt,headers,cache:'no-store'});}catch(e){const x=new Error('offline');x.status=0;throw x;}
+  if(!r.ok){const x=new Error('GitHub '+r.status);x.status=r.status;throw x;}return r.status===204?null:r.json();
+}
+async function gsGist(){
+  if(GSYNC.gist){try{return await gh('/gists/'+GSYNC.gist);}catch(e){if(e.status!==404)throw e;GSYNC.gist=null;}}
+  for(let page=1;page<=10;page++){const list=await gh('/gists?per_page=100&page='+page);
+    const f=list.find(x=>x.description===GS_DESC&&x.files&&x.files[GS_INDEX]);
+    if(f){GSYNC.gist=f.id;try{localStorage.setItem('capGistId',f.id);}catch(e){}return await gh('/gists/'+f.id);}
+    if(list.length<100)break;}
+  const g=await gh('/gists',{method:'POST',body:JSON.stringify({description:GS_DESC,public:false,files:{[GS_INDEX]:{content:JSON.stringify({app:'cap-studio',designs:{},deleted:{}})}}})});
+  GSYNC.gist=g.id;try{localStorage.setItem('capGistId',g.id);}catch(e){}return g;
+}
+async function gsText(f){ // big files come back cut short: read those from their raw address
+  if(!f)return null;if(!f.truncated&&typeof f.content==='string')return f.content;
+  const r=await fetch(f.raw_url,{cache:'no-store'});if(!r.ok)throw new Error('raw '+r.status);return r.text();
+}
+function gsStatus(t){const el=$('#syncStatus');if(el)el.textContent=t;}
+function gsAgo(){if(!GSYNC.last)return'';const m=Math.round((Date.now()-GSYNC.last)/60000);return m<1?'just now':m<60?m+' min ago':new Date(GSYNC.last).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
+function gsUI(){
+  const on=!!GSYNC.token;$('#syncOffRow').hidden=on;$('#syncOnRow').hidden=!on;
+  if(!GSYNC.busy)gsStatus(on?('Connected to your GitHub account. Designs you save here show up on every device you connect.'+(GSYNC.last?' Last synced '+gsAgo()+'.':'')):'');
+  if(!on){const el=$('#syncStatus');el.innerHTML='Keeps your saved designs in a private gist on your GitHub account, so every device you connect sees the same list. One-time setup: <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Cap%20studio%20sync" target="_blank" rel="noopener">create a token</a> with only the “gist” box ticked, copy it, and paste it here on each device.';}
+}
+function gsSoon(){if(!GSYNC.token)return;clearTimeout(GSYNC.timer);GSYNC.timer=setTimeout(()=>gsSync(true),1500);}
+async function gsSync(quiet){
+  if(!GSYNC.token)return;if(GSYNC.busy){GSYNC.again=true;return;}
+  GSYNC.busy=true;gsStatus('Syncing with GitHub…');
+  try{
+    const g=await gsGist();
+    let idx={};try{idx=JSON.parse(await gsText(g.files[GS_INDEX])||'{}');}catch(e){idx={};}
+    const rDesigns=idx.designs||{},deleted=Object.assign({},idx.deleted||{});
+    const tomb=gsTomb();for(const [id,t] of Object.entries(tomb))deleted[id]=Math.max(deleted[id]||0,t);
+    const local=(await IDB.all()).filter(i=>!String(i.id).startsWith('__')),lmap=new Map(local.map(i=>[i.id,i]));
+    const up={},next={app:'cap-studio',designs:{},deleted:{}};let pulled=0,pushed=0,removed=0;
+    for(const id of new Set([...lmap.keys(),...Object.keys(rDesigns)])){
+      const L=lmap.get(id),R=rDesigns[id],D=deleted[id]||0,lt=L?L.updated||0:0,rt=R?R.updated||0:0,fname=gsName(id),onRemote=!!(g.files&&g.files[fname]);
+      if(D&&D>=Math.max(lt,rt)){if(L){await IDB.del(id);removed++;}if(onRemote)up[fname]=null;continue;}
+      if(lt>rt||(L&&!onRemote)){up[fname]={content:JSON.stringify(L)};next.designs[id]={name:L.name,updated:lt};pushed++;}
+      else if(rt>lt||(!L&&onRemote)){let ok=false;try{const rec=JSON.parse(await gsText(g.files[fname]));if(rec&&rec.id){await IDB.put(rec);ok=true;pulled++;}}catch(e){}
+        if(ok||!L)next.designs[id]=R;else next.designs[id]={name:L.name,updated:lt};}
+      else next.designs[id]=R;
+    }
+    const cutoff=Date.now()-365*864e5;for(const [id,t] of Object.entries(deleted))if(t>cutoff)next.deleted[id]=t; // forget deletions after a year
+    const changed=Object.keys(up).length||JSON.stringify(next)!==JSON.stringify({app:'cap-studio',designs:rDesigns,deleted:idx.deleted||{}});
+    if(changed){ // several smaller saves rather than one huge one
+      let batch={},size=0;const flush=async()=>{if(!Object.keys(batch).length)return;await gh('/gists/'+GSYNC.gist,{method:'PATCH',body:JSON.stringify({files:batch})});batch={};size=0;};
+      for(const [n,v] of Object.entries(up)){const sz=v?v.content.length:50;if(size&&size+sz>6e6)await flush();batch[n]=v;size+=sz;}
+      batch[GS_INDEX]={content:JSON.stringify(next)};await flush();}
+    gsSetTomb({});GSYNC.last=Date.now();try{localStorage.setItem('capGistLast',String(GSYNC.last));}catch(e){}
+    const bits=[];if(pulled)bits.push(pulled+' from your other devices');if(pushed)bits.push(pushed+' sent');if(removed)bits.push(removed+' removed');
+    gsStatus('Synced'+(bits.length?': '+bits.join(', '):'')+'. Designs you save here show up on every device you connect.');
+    if((pulled||removed)&&dlg.open)renderDesignList();
+    if(!quiet&&!bits.length)toast('Your designs are up to date');
+  }catch(e){
+    const msg=e.status===401?'GitHub didn’t accept that token. It may have expired or been removed: disconnect, then paste a new one.':
+      e.status===403||e.status===404?'That token can’t use gists. Make a new one with the “gist” box ticked.':
+      e.status===0?'Couldn’t reach GitHub. Your designs are still saved on this device and will sync next time.':'Sync didn’t finish (GitHub said '+e.status+'). Try Sync now in a minute.';
+    gsStatus(msg);if(!quiet)toast('Sync didn’t finish');
+  }finally{GSYNC.busy=false;if(GSYNC.again){GSYNC.again=false;gsSoon();}}
+}
+$('#syncConnect').addEventListener('click',async()=>{
+  const t=($('#syncToken').value||'').trim();if(!t){gsStatus('Paste your GitHub token first.');return;}
+  GSYNC.token=t;GSYNC.gist=null;gsStatus('Checking your token…');
+  try{await gh('/user');}catch(e){GSYNC.token=null;gsUI();gsStatus(e.status===0?'Couldn’t reach GitHub. Check your connection and try again.':'GitHub didn’t accept that token. Copy it again and paste the whole thing.');return;}
+  try{localStorage.setItem('capGistToken',t);}catch(e){}
+  $('#syncToken').value='';gsUI();await gsSync(false);
+});
+$('#syncNow').addEventListener('click',()=>gsSync(false));
+$('#syncDisconnect').addEventListener('click',()=>{GSYNC.token=null;GSYNC.gist=null;try{localStorage.removeItem('capGistToken');localStorage.removeItem('capGistId');}catch(e){}
+  gsUI();gsStatus('This device is disconnected. Its saved designs stay here; the copies on GitHub stay too.');});
+if(GSYNC.token)setTimeout(()=>gsSync(true),4000); // catch up with the other devices shortly after opening
 $('#designExport').addEventListener('click',()=>{
   const name=($('#designName').value||'').trim()||'cap-design';
   const file={app:'cap-studio',version:1,name,saved:new Date().toISOString(),design:serializeDesign()};

@@ -347,7 +347,7 @@ body.viewer #stitchBtn{display:none}
       <button class="btn" id="installBtn" hidden title="Install Cap studio as an app">Install app</button>
       <button class="btn" id="patternBtn" title="Download flat sewing patterns for every panel (DXF, SVG, PNG) and a cut list">Patterns</button>
       <button class="btn" id="videoBtn" title="Save a 360° video of the hat, including a pass underneath, as an MP4">360° video</button>
-      <button class="btn primary" id="saveBtn" title="Save the hat from eight angles as PNG images, plus labeled color callout sheets, a to-scale dimension sheet, and color and size specs">Save PNGs</button>
+      <button class="btn primary" id="saveBtn" title="Save the hat from eight angles as PNG images, plus labeled color callout sheets, a to-scale dimension sheet, the supplier order details and the artwork files">Save PNGs</button>
     </div>
     <nav class="views" aria-label="Camera views">
       <button data-view="front">Front</button>
@@ -3672,8 +3672,6 @@ saveBtn.addEventListener('click',async()=>{
     saveBtn.disabled=false;saveBtn.textContent=label;
   }
   if(!files.length){toast('The images couldn’t be created. Try again.');return;}
-  try{files.push(...colorSpecFiles());}catch(e){console.warn('color spec skipped',e);}
-  try{files.push(...dimensionFiles());}catch(e){console.warn('dimension spec skipped',e);}
   try{files.push({name:'cap-order-details.txt',data:new TextEncoder().encode(orderDetailsText())});}catch(e){console.warn('order details skipped',e);}
   try{const done=new Set();for(const k of ZONE_KEYS){const z=ZONES[k],f=artFileName(k);if(!f||done.has(f))continue; // the original artwork for each spot, ready for the decorator
     if(z.vector&&z.vector.data)files.push({name:f,data:dataURLBytes(z.vector.data)});

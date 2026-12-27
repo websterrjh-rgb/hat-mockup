@@ -4,15 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cap studio: 3D hat mockups</title>
-<meta name="theme-color" content="#1E6B4A">
-<meta name="description" content="Design custom hats in 3D and export images and 360° video.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Cap studio">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Playfair+Display:wght@700&family=Yellowtail&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -354,7 +345,6 @@ body.viewer #stitchBtn{display:none}
       <button class="btn" id="stitchBtn" title="Check whether the art on the hat can be embroidered, and simplify it">Stitch<span class="lbl"> check</span></button>
       <button class="btn" id="designsBtn">Designs</button>
       <button class="btn" id="installBtn" hidden title="Install Cap studio as an app">Install app</button>
-      <button class="btn" id="patternBtn" title="Download flat sewing patterns for every panel (DXF, SVG, PNG) and a cut list">Patterns</button>
       <button class="btn" id="videoBtn" title="Save a 360° video of the hat, including a pass underneath, as an MP4">360° video</button>
       <button class="btn primary" id="saveBtn" title="Save the hat from eight angles as PNG images, plus labeled color callout sheets, a to-scale dimension sheet, and color and size specs">Save PNGs</button>
     </div>
@@ -434,12 +424,22 @@ body.viewer #stitchBtn{display:none}
         <div class="group">
           <span class="label">Export</span>
           <label class="check" style="margin-top:0"><input type="checkbox" id="transparentToggle"> Transparent background on saved PNG</label>
+          <button class="btn" id="orderBtn" style="margin-top:12px">Order details for supplier</button>
+          <p class="fitnote">Everything a factory needs to quote and make this cap, as text you can paste into an Alibaba message. It’s also saved with Save PNGs.</p>
         </div>
       </section>
     </div>
   </aside>
 </div>
 
+<dialog class="designs-dlg" id="orderDlg" aria-labelledby="orderTitle">
+  <div class="dlg-body">
+    <div class="dlg-head"><h2 id="orderTitle">Order details for supplier</h2><button class="btn quiet" id="orderClose" aria-label="Close">Close</button></div>
+    <p class="empty" style="margin:0">Paste this into your message to the supplier, and attach the PNGs and artwork files from Save PNGs.</p>
+    <textarea id="orderText" readonly spellcheck="false" style="width:100%;min-height:46vh;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);background:var(--field);border:1px solid var(--rule);border-radius:9px;padding:10px;resize:vertical"></textarea>
+    <div class="dlg-foot"><button class="btn primary" id="orderCopy">Copy to clipboard</button><button class="btn" id="orderSave">Download as text file</button></div>
+  </div>
+</dialog>
 <div class="sc-view" id="sc-view" role="dialog" aria-modal="true" aria-labelledby="sc-title" hidden>
   <header class="sc-bar">
     <button class="btn quiet" type="button" id="sc-back">← Back to the hat</button>
@@ -2593,7 +2593,7 @@ let toastTimer=0;function toast(msg){const dd=document.getElementById('designsDl
 /* export */
 let downloads=null,hasHost=!!(window.claude&&typeof window.claude.use==='function');
 const saveBtn=$('#saveBtn');
-if(hasHost){const vb=$('#videoBtn'),pb=$('#patternBtn');saveBtn.disabled=true;vb.disabled=true;pb.disabled=true;const tb=$('#templateBtn');if(tb)tb.disabled=true;window.claude.use('downloads').then(d=>{downloads=d;if(d){saveBtn.disabled=false;vb.disabled=false;pb.disabled=false;if(tb)tb.disabled=false;}else{saveBtn.hidden=true;vb.hidden=true;pb.hidden=true;if(tb)tb.hidden=true;}}).catch(()=>{saveBtn.hidden=true;vb.hidden=true;pb.hidden=true;if(tb)tb.hidden=true;});}
+if(hasHost){const vb=$('#videoBtn');saveBtn.disabled=true;vb.disabled=true;const tb=$('#templateBtn');if(tb)tb.disabled=true;window.claude.use('downloads').then(d=>{downloads=d;if(d){saveBtn.disabled=false;vb.disabled=false;if(tb)tb.disabled=false;}else{saveBtn.hidden=true;vb.hidden=true;if(tb)tb.hidden=true;}}).catch(()=>{saveBtn.hidden=true;vb.hidden=true;if(tb)tb.hidden=true;});}
 // Minimal zip writer (stored, no compression) so all angles download in one file
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
@@ -2818,387 +2818,6 @@ const SHOTS=[['01-front','front'],['02-front-left','quarter'],['03-left-side','l
   ['05-right-side','right'],['06-front-right','quarterRight'],['07-underbrim','under'],['08-inside','insideFront']];
 VIEWS.quarterRight={yaw:-0.78,pitch:0.2,dist:42,target:[0,3.6,3.5]};
 function dataURLBytes(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
-/* ---------- flat sewing patterns: DXF, SVG, PNG preview and a cut list ----------
-   Each crown panel is meshed on the 3D surface, then flattened by relaxing the mesh in 2D so every
-   edge keeps its 3D length (the way fabric lies flat). Patterns are in centimeters internally and
-   exported in millimeters at real size, with a sewing line and a cutting line (seam allowance). */
-const SEAM_ALLOW=1.0; // cm, about 3/8 in
-function uniqSorted(a){a=a.slice().sort((x,y)=>x-y);const o=[];for(const v of a)if(!o.length||Math.abs(v-o[o.length-1])>1e-6)o.push(v);return o;}
-function thetaSamples(t0,t1,n,extra=[]){const a=[];for(let i=0;i<=n;i++)a.push(t0+(t1-t0)*i/n);for(const e of extra)if(e>t0+1e-4&&e<t1-1e-4)a.push(e);return uniqSorted(a);}
-function relax2D(P3,W,NJ,X,Y,iters){
-  const E=[],d3=(a,b)=>Math.hypot(P3[a][0]-P3[b][0],P3[a][1]-P3[b][1],P3[a][2]-P3[b][2]),NI=W-1;
-  for(let j=0;j<=NJ;j++)for(let i=0;i<=NI;i++){const k=j*W+i;
-    if(i<NI)E.push(k,k+1,d3(k,k+1));if(j<NJ)E.push(k,k+W,d3(k,k+W));
-    if(i<NI&&j<NJ){E.push(k,k+W+1,d3(k,k+W+1));E.push(k+1,k+W,d3(k+1,k+W));}}
-  for(let it=0;it<iters;it++)for(let e=0;e<E.length;e+=3){const a=E[e],b=E[e+1],L=E[e+2];
-    const dx=X[b]-X[a],dy=Y[b]-Y[a],c=Math.hypot(dx,dy);if(c<1e-9)continue;const f=(c-L)/c*0.5;X[a]+=dx*f;Y[a]+=dy*f;X[b]-=dx*f;Y[b]-=dy*f;}
-  // how far the flat piece is from the 3D lengths (a measure of fabric strain)
-  let err=0,tot=0;for(let e=0;e<E.length;e+=3){const a=E[e],b=E[e+1],L=E[e+2];err+=Math.abs(Math.hypot(X[b]-X[a],Y[b]-Y[a])-L);tot+=L;}
-  return tot?err/tot:0;
-}
-// Flatten a crown region: thetas across, and for each theta a lower and upper height parameter.
-function flattenCrownPanel(thS,lo,hi,NJ=40){
-  const W=thS.length,P3=[],TA=[];
-  for(let j=0;j<=NJ;j++){const r=j/NJ;for(const th of thS){const a0=lo(th),a1=hi(th),a=a0+(a1-a0)*r;P3.push(crownPoint(th,a));TA.push([th,a]);}}
-  const f=flattenGrid(P3,W,NJ);f.TA=TA;return f;
-}
-function flattenGrid(P3,W,NJ){
-  const N=P3.length,X=new Float64Array(N),Y=new Float64Array(N),d=(a,b)=>Math.hypot(P3[a][0]-P3[b][0],P3[a][1]-P3[b][1],P3[a][2]-P3[b][2]);
-  const ci=Math.floor((W-1)/2);
-  // starting layout: height along the center column, width along each row from the center
-  let v=0;for(let j=0;j<=NJ;j++){const k=j*W+ci;if(j)v+=d(k-W,k);Y[k]=v;X[k]=0;
-    let u=0;for(let i=ci+1;i<W;i++){u+=d(j*W+i-1,j*W+i);X[j*W+i]=u;Y[j*W+i]=v;}
-    u=0;for(let i=ci-1;i>=0;i--){u+=d(j*W+i+1,j*W+i);X[j*W+i]=-u;Y[j*W+i]=v;}}
-  const strain=relax2D(P3,W,NJ,X,Y,500);
-  // stand the piece upright: bottom center to top center points up
-  const b=ci,t=NJ*W+ci;let ang=Math.atan2(X[t]-X[b],Y[t]-Y[b]);
-  if(Math.hypot(X[t]-X[b],Y[t]-Y[b])<0.5){ // top collapses to a point near the bottom: use the bottom edge as the horizontal
-    ang=Math.atan2(Y[W-1]-Y[0],X[W-1]-X[0]);ang=-ang;const c=Math.cos(ang),s=Math.sin(ang);
-    for(let k=0;k<N;k++){const x=X[k]-X[b],y=Y[k]-Y[b];X[k]=x*c-y*s;Y[k]=x*s+y*c;}
-  }else{const c=Math.cos(ang),s=Math.sin(ang);for(let k=0;k<N;k++){const x=X[k]-X[b],y=Y[k]-Y[b];X[k]=x*c-y*s;Y[k]=x*s+y*c;}}
-  const out=[],push=(k)=>{const p=[X[k],Y[k]];const q=out[out.length-1];if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>0.03)out.push(p);};
-  for(let i=0;i<W;i++)push(i);for(let j=1;j<=NJ;j++)push(j*W+W-1);
-  for(let i=W-2;i>=0;i--)push(NJ*W+i);for(let j=NJ-1;j>=1;j--)push(j*W);
-  if(out.length>2&&Math.hypot(out[0][0]-out[out.length-1][0],out[0][1]-out[out.length-1][1])<0.03)out.pop();
-  return{outline:out,P3,X,Y,W,NJ,strain};
-}
-function mirrorFlat(f){const X=Float64Array.from(f.X,v=>-v),P3=f.P3.map(p=>[-p[0],p[1],p[2]]);
-  return{outline:f.outline.map(p=>[-p[0],p[1]]).reverse(),P3,X,Y:f.Y,W:f.W,NJ:f.NJ,strain:f.strain,TA:f.TA?f.TA.map(t=>[-t[0],t[1]]):null};}
-// Tidy an outline before it is offset: drop tiny segments and needle-thin spikes left by the mesh
-function cleanPoly(p,minSeg=0.12){let a=p.slice(),changed=true,guard=0;
-  while(changed&&guard++<20){changed=false;
-    const o=[];for(const q of a){const r=o.length?o[o.length-1]:null;if(r&&Math.hypot(q[0]-r[0],q[1]-r[1])<minSeg){changed=true;continue;}o.push(q);}
-    if(o.length>3&&Math.hypot(o[0][0]-o[o.length-1][0],o[0][1]-o[o.length-1][1])<minSeg){o.pop();changed=true;}a=o;
-    for(let i=0;i<a.length&&a.length>3;i++){const p0=a[(i-1+a.length)%a.length],p1=a[i],p2=a[(i+1)%a.length];
-      const e1=[p1[0]-p0[0],p1[1]-p0[1]],e2=[p2[0]-p1[0],p2[1]-p1[1]],l=Math.hypot(...e1)*Math.hypot(...e2)||1;
-      if((e1[0]*e2[0]+e1[1]*e2[1])/l<-0.8){a.splice(i,1);i--;changed=true;}}}
-  return a;}
-function polyArea(p){let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1];}return a/2;}
-function offsetPoly(pts,d){
-  const n=pts.length,s=polyArea(pts)>0?1:-1,out=[];
-  for(let i=0;i<n;i++){const p0=pts[(i-1+n)%n],p=pts[i],p1=pts[(i+1)%n];
-    let e1=[p[0]-p0[0],p[1]-p0[1]],e2=[p1[0]-p[0],p1[1]-p[1]];const l1=Math.hypot(...e1)||1,l2=Math.hypot(...e2)||1;e1=[e1[0]/l1,e1[1]/l1];e2=[e2[0]/l2,e2[1]/l2];
-    const n1=[e1[1]*s,-e1[0]*s],n2=[e2[1]*s,-e2[0]*s];let m=[n1[0]+n2[0],n1[1]+n2[1]];const ml=Math.hypot(...m);
-    m=ml<1e-6?n1:[m[0]/ml,m[1]/ml];const cs=m[0]*n1[0]+m[1]*n1[1];
-    const turn=(e1[0]*e2[1]-e1[1]*e2[0])*s; // >0: convex corner (turning the same way as the outline)
-    if(cs<0.75&&turn>0){out.push([p[0]+n1[0]*d,p[1]+n1[1]*d],[p[0]+m[0]*d,p[1]+m[1]*d],[p[0]+n2[0]*d,p[1]+n2[1]*d]);} // round off sharp outside corners
-    else{const k=d/Math.max(turn>0?0.5:0.25,cs);out.push([p[0]+m[0]*k,p[1]+m[1]*k]);}}
-  return out;
-}
-function polyBBox(p){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of p){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1]);}return{x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
-function polyLen(p,closed=true){let L=0;for(let i=0;i<p.length-(closed?0:1);i++){const q=p[(i+1)%p.length];L+=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]);}return L;}
-// Where the front artwork lands on a flattened piece (dashed outline for the decorator).
-function artOnPiece(flat){
-  const z=ZONES.front;if(!z||!z.tex||!z.aspect)return null;
-  const Wd=z.size*(z.sizeScale||1),Hd=Wd/z.aspect,r=-(z.rot||0)*Math.PI/180,cr=Math.cos(r),sr=Math.sin(r);
-  const ring=[];const S=24;
-  for(const [ax,ay,bx,by] of[[-1,-1,1,-1],[1,-1,1,1],[1,1,-1,1],[-1,1,-1,-1]])for(let k=0;k<S;k++){const t=k/S,rx=(ax+(bx-ax)*t)*Wd/2,ry=(ay+(by-ay)*t)*Hd/2;ring.push([z.h+rx*cr-ry*sr,z.v+rx*sr+ry*cr]);}
-  const segs=[];let cur=[];
-  for(const [x,y] of ring){let best=-1,bd=1e9;
-    for(let k=0;k<flat.P3.length;k++){const p=flat.P3[k];if(p[2]<0.5)continue;const dd=(p[0]-x)**2+(p[1]-y)**2;if(dd<bd){bd=dd;best=k;}}
-    if(best>=0&&bd<0.36)cur.push([flat.X[best],flat.Y[best]]);else{if(cur.length>1)segs.push(cur);cur=[];}}
-  if(cur.length>1)segs.push(cur);
-  if(segs.length>1){const f=segs[0],l=segs[segs.length-1];const a=f[0],b=l[l.length-1];if(Math.hypot(a[0]-b[0],a[1]-b[1])<1.2){segs[0]=l.concat(f);segs.pop();}}
-  return segs.length?{segs,w:Wd,h:Hd,closed:segs.length===1&&cur.length===ring.length}:null;
-}
-function patternPieces(){
-  const keepGroove=SKIP_GROOVE;SKIP_GROOVE=true;
-  const P=[],S0=SEAM_TH[0],S1=SEAM_TH[1],PI=Math.PI;
-  const backLo=th=>{const d=PI-Math.abs(th);return OPEN_W>0&&d<OPEN_W?openA(d):0;};
-  const one=()=>1,zero=()=>0;
-  const col=k=>eff(k);
-  const crown=(name,key,t0,t1,lo,hi,opts={})=>{
-    const extra=[];if(OPEN_W>0)for(const s of[1,-1])extra.push(s*(PI-OPEN_W));
-    for(const e of(opts.extra||[]))extra.push(e);
-    // the crown is symmetric, so a right-hand piece is the mirror image of its left-hand twin
-    const mirrorOf=opts.mirrorOf&&P.find(q=>q.name===opts.mirrorOf);
-    const f=mirrorOf?mirrorFlat(mirrorOf.flat):flattenCrownPanel(thetaSamples(t0,t1,opts.n||36,extra),lo,hi);
-    P.push({name,qty:1,color:col(key),colorKey:key,outline:f.outline,flat:f,front:!!opts.front,
-      material:(TRUCK&&MESH_PANELS.includes(key))?'Mesh':(perforated&&opts.perf)?'Main fabric, laser perforated':'Main fabric',strain:f.strain,
-      print:{kind:'crown',X:f.X,Y:f.Y,W:f.W,NJ:f.NJ,T:f.TA}});
-  };
-  if(BUCKET){
-    crown('Left side band','p_lside',0,PI,zero,()=>BUCKET_TOP,{front:true,perf:true});
-    crown('Right side band','p_rside',-PI,0,zero,()=>BUCKET_TOP,{front:true,perf:true,mirrorOf:'Left side band'});
-    const top=[];for(let i=0;i<120;i++){const th=-PI+TAU*i/120,p=crownPoint(th,BUCKET_TOP);top.push([p[0],-p[2]]);}
-    // the top is nearly flat: print it from straight above
-    const tS=thetaSamples(-PI,PI,96),NJ=6,X=[],Y=[],T=[];
-    for(let j=0;j<=NJ;j++)for(const th of tS){const a=BUCKET_TOP+(1-BUCKET_TOP)*j/NJ,p=crownPoint(th,a);X.push(p[0]);Y.push(-p[2]);T.push([th,a]);}
-    P.push({name:'Top',qty:1,color:col('p_top'),colorKey:'p_top',outline:top,material:'Main fabric',print:{kind:'crown',X,Y,W:tS.length,NJ,T}});
-  }else if(CAMP){
-    // lower edge of each crown panel: under the front arch, over the side panel, then down the back.
-    // The drop behind the side panel is eased over a few millimeters so the mesh stays well shaped.
-    const RAMP=0.035;
-    const lo=th=>{const t=Math.abs(th);if(t<CAMP_F)return campArch(th);if(t<CAMP_BK)return campSideTop(th);
-      if(t<CAMP_BK+RAMP){const k=(t-CAMP_BK)/RAMP;return campSideTop(CAMP_BK)*(1-k)+backLo(th)*k;}return backLo(th);};
-    crown('Front','p_front',-CAMP_F,CAMP_F,zero,th=>campArch(th),{front:true});
-    crown('Left side','p_lside',CAMP_F,CAMP_BK,zero,th=>campSideTop(th));
-    crown('Right side','p_rside',-CAMP_BK,-CAMP_F,zero,th=>campSideTop(th),{mirrorOf:'Left side'});
-    crown('Left crown','p_ltop',0,PI,lo,one,{n:56,extra:[CAMP_F,CAMP_BK,CAMP_BK+RAMP/2,CAMP_BK+RAMP]});
-    crown('Right crown','p_rtop',-PI,0,lo,one,{mirrorOf:'Left crown'});
-  }else{
-    if(TRUCK||DAD){crown('Front left','p_lfront',0,S0,zero,one,{front:true});crown('Front right','p_rfront',-S0,0,zero,one,{front:true,mirrorOf:'Front left'});}
-    else if(SIX){crown('Front','p_front',-S0,S0,zero,th=>sixArch(th),{front:true});crown('Top front','p_top',-S0,S0,th=>sixArch(th),one);}
-    else crown('Front','p_front',-S0,S0,zero,one,{front:true});
-    crown('Left side','p_lside',S0,S1,zero,one,{perf:true});crown('Right side','p_rside',-S1,-S0,zero,one,{perf:true,mirrorOf:'Left side'});
-    crown('Left back','p_lback',S1,PI,backLo,one,{perf:true});crown('Right back','p_rback',-PI,-S1,backLo,one,{perf:true,mirrorOf:'Left back'});
-  }
-  // brim
-  if(BUCKET){
-    for(const [nm,c,mat] of[['Brim top, half','brim','Main fabric'],['Underbrim, half','under','Main fabric']]){
-      const thS=thetaSamples(0,PI,48),NJ=12,P3=[];for(let j=0;j<=NJ;j++)for(const th of thS)P3.push(brimPoint(th,j/NJ));
-      const f=flattenGrid(P3,thS.length,NJ),T=[];for(let j=0;j<=NJ;j++)for(const th of thS)T.push([th,j/NJ]);
-      P.push({name:nm,qty:2,color:colors[c],outline:f.outline,material:mat,strain:f.strain,note:'Cut 2. Seams at center front and center back.',
-        print:{kind:'brim',face:c==='brim'?'top':'under',X:f.X,Y:f.Y,W:thS.length,NJ,T,noArt:true}});}
-  }else{
-    const out=[];for(let i=0;i<=NB;i++){const p=brimFlat(-THB+2*THB*i/NB,1);out.push([p[0],-p[1]]);}
-    for(let i=NB;i>=0;i--){const p=brimFlat(-THB+2*THB*i/NB,0);out.push([p[0],-p[1]]);}
-    // print grids: the brim top seen from above, the underbrim seen from below (mirrored), front edge at the bottom
-    const brimGrid=face=>{const NI=72,NJ=14,X=[],Y=[],T=[];
-      for(let j=0;j<=NJ;j++)for(let i=0;i<=NI;i++){const th=-THB+2*THB*i/NI,w=j/NJ,p=brimFlat(th,w);X.push(face==='top'?p[0]:-p[0]);Y.push(-p[1]);T.push([th,w]);}
-      return{kind:'brim',face,X,Y,W:NI+1,NJ,T};};
-    P.push({name:'Brim top',qty:1,color:colors.brim,outline:out,material:'Main fabric',print:brimGrid('top')});
-    P.push({name:'Underbrim',qty:1,color:colors.under,outline:out,material:'Main fabric or underbrim fabric',print:brimGrid('under')});
-    P.push({name:'Brim insert',qty:1,color:null,outline:out,material:'Plastic brim board, cut to the finished bill size (no seam allowance)',net:true});
-  }
-  // sweatband (a straight strip)
-  let base=0,prev=null;const lim=PI-(OPEN_W||0);
-  for(let i=0;i<=200;i++){const th=-lim+2*lim*i/200,p=crownPoint(th,0);if(prev)base+=Math.hypot(p[0]-prev[0],p[2]-prev[2]);prev=p;}
-  const sbL=base+(OPEN_W>0?2:1.5);
-  P.push({name:'Sweatband',qty:1,color:eff('sweat'),outline:[[0,0],[sbL,0],[sbL,3],[0,3]],material:'Sweatband tape, finished width 3 cm',net:true,strip:true});
-  SKIP_GROOVE=keepGroove;
-  for(const p of P){if(!p.strip)p.outline=cleanPoly(p.outline);p.cut=p.net?p.outline:offsetPoly(p.outline,SEAM_ALLOW);p.bb=polyBBox(p.cut);p.netBB=polyBBox(p.outline);
-    if(p.front&&p.flat)p.art=artOnPiece(p.flat);}
-  return{pieces:P,base,sbL};
-}
-// Lay the pieces out on one sheet and turn them into drawing primitives (cm, y up).
-function patternSheet(){
-  const {pieces,base,sbL}=patternPieces(),gap=3,maxW=Math.max(95,...pieces.map(p=>p.bb.w+2*gap));
-  let x=gap,y=gap,rowH=0;const prims=[],rows=[];
-  const sorted=pieces.slice().sort((a,b)=>b.bb.h-a.bb.h);
-  // shelf packing, rows grow upward in the drawing
-  const placed=[];for(const p of sorted){if(x+p.bb.w+gap>maxW&&x>gap){y+=rowH+gap+4;x=gap;rowH=0;}placed.push({p,ox:x-p.bb.x0,oy:y-p.bb.y0});x+=p.bb.w+gap;rowH=Math.max(rowH,p.bb.h);}
-  const H=y+rowH+gap+8,Wd=maxW;
-  for(const {p,ox,oy} of placed){
-    const T=q=>[q[0]+ox,q[1]+oy];
-    prims.push({t:'poly',layer:'CUT',pts:p.cut.map(T),closed:true,fill:p.color});
-    if(!p.net)prims.push({t:'poly',layer:'SEW',pts:p.outline.map(T),closed:true});
-    const bb=polyBBox(p.outline),cx=(bb.x0+bb.x1)/2+ox,cy0=bb.y0+oy,hgt=bb.h;
-    if(!p.strip){const g0=cy0+hgt*0.46,g1=cy0+hgt*0.8;prims.push({t:'line',layer:'GRAIN',a:[cx,g0],b:[cx,g1]});
-      for(const [yy,dir] of[[g0,1],[g1,-1]])prims.push({t:'line',layer:'GRAIN',a:[cx,yy],b:[cx-0.6,yy+0.9*dir]},{t:'line',layer:'GRAIN',a:[cx,yy],b:[cx+0.6,yy+0.9*dir]});}
-    if(p.art)for(const s of p.art.segs)prims.push({t:'poly',layer:'ART',pts:s.map(T),closed:false});
-    const pm=p.color?nearestPantone(p.color):null,lines=[p.name.toUpperCase(),(p.qty>1?'Cut '+p.qty:'Cut 1')+(p.net?', net size':', outside face up'),
-      p.color?p.color.toUpperCase()+'  '+pm.name:'',p.material];
-    if(p.art)lines.push('Front art '+p.art.w.toFixed(1)+' x '+p.art.h.toFixed(1)+' cm (dashed)');
-    const th=p.strip?0.45:Math.min(0.7,Math.max(0.42,bb.w/22)),ty=p.strip?cy0+hgt+0.9:cy0+hgt*0.4;
-    lines.filter(Boolean).forEach((l,i)=>prims.push({t:'text',layer:'LABEL',x:p.strip?bb.x0+ox:cx,y:ty-i*th*1.45,h:th,s:l,anchor:p.strip?'start':'middle'}));
-  }
-  // title block and a 10 cm check square
-  const styleName={camp:'Camp cap',trucker:'Trucker',sixpanel:'6-panel',dad:'Dad hat',bucket:'Bucket hat'}[STYLE]||'5-panel';
-  const name=(typeof $==='function'&&$('#designName')&&$('#designName').value.trim())||'Untitled design';
-  prims.push({t:'text',layer:'LABEL',x:gap,y:H-2.2,h:1.0,s:'CAP STUDIO FLAT PATTERNS: '+name.replace(/[^\x20-\x7E]/g,'')+' ('+styleName+')',anchor:'start'});
-  prims.push({t:'text',layer:'LABEL',x:gap,y:H-3.8,h:0.5,s:'Real size. Solid line = cut line, dashed line = sewing line ('+SEAM_ALLOW+' cm seam allowance). Arrows = grain line. Print at 100% and check the 10 cm square.',anchor:'start'});
-  const sq=[[Wd-gap-10,H-6],[Wd-gap,H-6],[Wd-gap,H-16],[Wd-gap-10,H-16]];
-  prims.push({t:'poly',layer:'LABEL',pts:sq,closed:true},{t:'text',layer:'LABEL',x:Wd-gap-5,y:H-11.2,h:0.6,s:'10 cm',anchor:'middle'});
-  return{prims,W:Wd,H,pieces,base,sbL,styleName,name,placed};
-}
-function sheetToDXF(sh){
-  const L=[],f=v=>(Math.round(v*10000)/1000).toFixed(3); // cm to mm
-  const g=(c,v)=>{L.push(String(c));L.push(String(v));};
-  g(0,'SECTION');g(2,'HEADER');g(9,'$ACADVER');g(1,'AC1009');g(9,'$INSUNITS');g(70,4);g(9,'$MEASUREMENT');g(70,1);g(0,'ENDSEC');
-  g(0,'SECTION');g(2,'TABLES');
-  g(0,'TABLE');g(2,'LTYPE');g(70,2);
-  g(0,'LTYPE');g(2,'CONTINUOUS');g(70,0);g(3,'Solid line');g(72,65);g(73,0);g(40,0.0);
-  g(0,'LTYPE');g(2,'DASHED');g(70,0);g(3,'__ __ __');g(72,65);g(73,2);g(40,6.0);g(49,4.0);g(49,-2.0);
-  g(0,'ENDTAB');
-  const layers=[['CUT',7,'CONTINUOUS'],['SEW',1,'DASHED'],['GRAIN',3,'CONTINUOUS'],['ART',5,'DASHED'],['LABEL',8,'CONTINUOUS']];
-  g(0,'TABLE');g(2,'LAYER');g(70,layers.length);
-  for(const [n,c,lt] of layers){g(0,'LAYER');g(2,n);g(70,0);g(62,c);g(6,lt);}
-  g(0,'ENDTAB');g(0,'ENDSEC');
-  g(0,'SECTION');g(2,'ENTITIES');
-  for(const p of sh.prims){
-    if(p.t==='poly'){g(0,'POLYLINE');g(8,p.layer);g(66,1);g(10,'0.0');g(20,'0.0');g(30,'0.0');g(70,p.closed?1:0);
-      for(const q of p.pts){g(0,'VERTEX');g(8,p.layer);g(10,f(q[0]));g(20,f(q[1]));g(30,'0.0');}g(0,'SEQEND');g(8,p.layer);}
-    else if(p.t==='line'){g(0,'LINE');g(8,p.layer);g(10,f(p.a[0]));g(20,f(p.a[1]));g(30,'0.0');g(11,f(p.b[0]));g(21,f(p.b[1]));g(31,'0.0');}
-    else if(p.t==='text'){const mid=p.anchor==='middle';g(0,'TEXT');g(8,p.layer);g(10,f(p.x));g(20,f(p.y));g(30,'0.0');g(40,f(p.h));g(1,p.s.replace(/[^\x20-\x7E]/g,''));
-      if(mid){g(72,1);g(11,f(p.x));g(21,f(p.y));g(31,'0.0');}}
-  }
-  g(0,'ENDSEC');g(0,'EOF');
-  return L.join('\r\n')+'\r\n';
-}
-function sheetToSVG(sh){
-  const mm=v=>(v*10).toFixed(2),Y=v=>((sh.H-v)*10).toFixed(2),esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  const st={CUT:'stroke="#111" stroke-width="0.5"',SEW:'stroke="#C0392B" stroke-width="0.35" stroke-dasharray="4 2"',GRAIN:'stroke="#2E7D32" stroke-width="0.4"',ART:'stroke="#1565C0" stroke-width="0.45" stroke-dasharray="3 2"',LABEL:'stroke="#555" stroke-width="0.3"'};
-  let o=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${mm(sh.W)}mm" height="${mm(sh.H)}mm" viewBox="0 0 ${mm(sh.W)} ${mm(sh.H)}">\n<rect width="100%" height="100%" fill="#fff"/>\n`;
-  for(const p of sh.prims){
-    if(p.t==='poly')o+=`<path d="M${p.pts.map(q=>mm(q[0])+' '+Y(q[1])).join(' L')}${p.closed?' Z':''}" fill="${p.fill?p.fill:'none'}" fill-opacity="${p.fill?0.16:0}" ${st[p.layer]}/>\n`;
-    else if(p.t==='line')o+=`<line x1="${mm(p.a[0])}" y1="${Y(p.a[1])}" x2="${mm(p.b[0])}" y2="${Y(p.b[1])}" ${st[p.layer]}/>\n`;
-    else o+=`<text x="${mm(p.x)}" y="${Y(p.y)}" font-family="Arial, Helvetica, sans-serif" font-size="${mm(p.h)}" text-anchor="${p.anchor==='middle'?'middle':'start'}" fill="#222" stroke="#fff" stroke-width="${(p.h*2.2).toFixed(2)}" stroke-linejoin="round" paint-order="stroke">${esc(p.s)}</text>\n`;
-  }
-  return o+'</svg>\n';
-}
-function sheetCutList(sh){
-  const r=n=>n.toFixed(1),q=d=>d<0.015?'flattens cleanly':d<0.03?'needs a little easing when sewn':'needs noticeable easing, check on a sample';
-  let t=`CAP STUDIO CUT LIST\nDesign: ${sh.name}\nStyle: ${sh.styleName}\nSeam allowance: ${SEAM_ALLOW} cm on all fabric pieces (already included in the cut line)\n\nPIECES\n`;
-  for(const p of sh.pieces){const pm=p.color?nearestPantone(p.color):null;
-    t+=`  ${p.name.padEnd(18)} cut ${String(p.qty).padEnd(3)} ${p.net?'size':'sewn'} ${r(p.netBB.w)} x ${r(p.netBB.h)} cm   ${p.net?'(no allowance)':'cut '+r(p.bb.w)+' x '+r(p.bb.h)+' cm'}   ${p.color?(p.color.toUpperCase()+' / '+pm.name):'-'}\n`;
-    t+=`  ${''.padEnd(18)} ${p.material}${p.note?'. '+p.note:''}${p.strain!=null?'. Fit: '+q(p.strain):''}\n`;}
-  t+=`\nMEASUREMENTS\n  Crown base, around the head (excluding the back opening): ${r(sh.base)} cm\n  Sweatband length to cut: ${r(sh.sbL)} cm\n`;
-  if(ropeOn&&!BUCKET){let L=0,prev=null;const lim=THB*0.93;for(let i=0;i<=80;i++){const p=brimFlat(-lim+2*lim*i/80,0.04);if(prev)L+=Math.hypot(p[0]-prev[0],p[1]-prev[1]);prev=p;}t+=`  Rope length, end to end along the brim: ${r(L)} cm\n`;}
-  const z=ZONES.front;if(z&&z.tex)t+=`  Front art${{embroidered:' (embroidered)',tpu:' (TPU heat transfer, pressed on after the panels are sewn)',patch:' (patch)',circle:' (circle patch)'}[z.backing]||''}: ${r(z.size*(z.sizeScale||1))} cm wide, centered ${r(z.h)} cm from center and ${r(z.v)} cm above the crown's bottom edge${z.onBrim?', continuing onto the brim':''}\n`;
-  t+=`\nNOTES\n  Patterns come from the 3D model, flattened so each piece keeps the lengths it has on the hat. They are a\n  starting point: make a sample, check fit and seam lengths, and adjust before cutting production fabric.\n  Left and right are the wearer's. Pieces are drawn outside face up.\n  Files: cap-patterns.dxf (mm, layers CUT, SEW, GRAIN, ART, LABEL), cap-patterns.svg (real size), cap-patterns-preview.png.\n  Printed layout: cap-patterns-printed.png (real size, ${sh.dpi||150} DPI) and cap-patterns-printed.svg show every piece\n  in its colors with the artwork placed where it sits on the hat. Color runs ${SEAM_ALLOW} cm past the sewing line\n  into the seam allowance as bleed. Screen colors are a guide: match production to the color codes.\n`;
-  return t;
-}
-function sheetPreviewPNG(sh){
-  const sc=Math.min(28,3200/sh.W),c=document.createElement('canvas');c.width=Math.round(sh.W*sc);c.height=Math.round(sh.H*sc);
-  const g=c.getContext('2d'),X=v=>v*sc,Y=v=>(sh.H-v)*sc;g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-  const st={CUT:['#111',2,[]],SEW:['#C0392B',1.4,[10,6]],GRAIN:['#2E7D32',1.6,[]],ART:['#1565C0',1.8,[8,5]],LABEL:['#555',1.2,[]]};
-  for(const p of sh.prims){
-    if(p.t==='text'){g.font=`${Math.max(9,p.h*sc)}px Archivo, Arial, sans-serif`;g.textAlign=p.anchor==='middle'?'center':'left';
-      g.lineJoin='round';g.lineWidth=Math.max(3,p.h*sc*0.22);g.strokeStyle='#fff';g.strokeText(p.s,X(p.x),Y(p.y));g.fillStyle='#222';g.fillText(p.s,X(p.x),Y(p.y));continue;}
-    const [col,w,dash]=st[p.layer];g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash);g.beginPath();
-    const pts=p.t==='line'?[p.a,p.b]:p.pts;pts.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));if(p.closed)g.closePath();
-    if(p.fill){g.globalAlpha=0.16;g.fillStyle=p.fill;g.fill();g.globalAlpha=1;}g.stroke();g.setLineDash([]);
-  }
-  return dataURLBytes(c.toDataURL('image/png'));
-}
-/* Printed layout: every pattern piece filled with its real colors, stitching and artwork, at real size.
-   Each piece's mesh carries the surface coordinates of the hat, so the same canvases the 3D model uses
-   (crown, brim, artwork) are mapped onto the flat piece triangle by triangle. */
-function texTri(g,img,s,d,clip){
-  const [x0,y0]=s[0],[x1,y1]=s[1],[x2,y2]=s[2],[u0,v0]=d[0],[u1,v1]=d[1],[u2,v2]=d[2];
-  const det=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.abs(det)<1e-6)return;
-  const a=((u1-u0)*(y2-y0)-(u2-u0)*(y1-y0))/det,c=((u2-u0)*(x1-x0)-(u1-u0)*(x2-x0))/det,
-        b=((v1-v0)*(y2-y0)-(v2-v0)*(y1-y0))/det,e=((v2-v0)*(x1-x0)-(v1-v0)*(x2-x0))/det;
-  // grow the clip a hair past the triangle so neighbors meet without hairline gaps
-  const cx=(u0+u1+u2)/3,cy=(v0+v1+v2)/3,gr=q=>{const dx=q[0]-cx,dy=q[1]-cy,l=Math.hypot(dx,dy)||1;return[q[0]+dx/l*0.7,q[1]+dy/l*0.7];};
-  const p0=gr(d[0]),p1=gr(d[1]),p2=gr(d[2]);
-  const iw=img.width,ih=img.height;let sx0=Math.max(0,Math.floor(Math.min(x0,x1,x2))-2),sy0=Math.max(0,Math.floor(Math.min(y0,y1,y2))-2),
-    sx1=Math.min(iw,Math.ceil(Math.max(x0,x1,x2))+2),sy1=Math.min(ih,Math.ceil(Math.max(y0,y1,y2))+2);
-  if(sx1<=sx0||sy1<=sy0)return;
-  g.save();g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.closePath();g.clip();
-  if(clip)g.clip(clip);
-  g.setTransform(a,b,c,e,u0-a*x0-c*y0,v0-b*x0-e*y0);
-  g.drawImage(img,sx0,sy0,sx1-sx0,sy1-sy0,sx0,sy0,sx1-sx0,sy1-sy0);
-  g.restore();
-}
-// artwork placement for one zone, the same math the 3D decals use
-function zoneMapper(key){
-  const z=ZONES[key];if(!z||!z.aspect||!DECALS[key])return null;
-  const ents=DECALS[key].filter(e=>e.d.mesh.visible&&e.d.mesh.material.map&&e.d.mesh.material.map.image);if(!ents.length)return null;
-  const W=z.size*(z.sizeScale||1),Hh=(key==='under'&&z.fit==='shape')?W*FD/FW:W/z.aspect,r=-(z.rot||0)*Math.PI/180,cr=Math.cos(r),sr=Math.sin(r);
-  const uv=(side,x,y,zz)=>{let lx,ly;
-    if(side==='front'||side==='frontBrim'){lx=x-z.h;ly=y-z.v;}
-    else if(side==='left'){lx=-(zz+z.h);ly=y-z.v;}
-    else if(side==='right'){lx=zz+z.h;ly=y-z.v;}
-    else if(side==='back'){lx=-(x+z.h);ly=y-z.v;}
-    else{lx=-(x+z.h);ly=(zMid+z.v)-zz;}
-    const rx=lx*cr+ly*sr,ry=-lx*sr+ly*cr;return[0.5+rx/W,0.5+ry/Hh];};
-  return ents.map(e=>({side:e.side,img:e.d.mesh.material.map.image,uv}));
-}
-const ZONE_COVER={front:(t,a)=>Math.abs(t)<=1.3&&a<=0.97,left:(t,a)=>t>=0.3&&t<=2.62&&a<=0.95,right:(t,a)=>t<=-0.3&&t>=-2.62&&a<=0.95,
-  back:(t,a)=>Math.abs(t)>=Math.PI-1.15&&a<=0.95};
-function sheetPrintedCanvas(sh){
-  // real size, as sharp as the device allows (phones cap a canvas at about 16 megapixels)
-  const pxcm=Math.min(150/2.54,Math.sqrt(16e6/(sh.W*sh.H))),dpi=Math.floor(pxcm*2.54);sh.dpi=dpi;
-  const s=dpi/2.54,cv=document.createElement('canvas');cv.width=Math.round(sh.W*s);cv.height=Math.round(sh.H*s);
-  const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
-  const zones=[];for(const k of['front','left','right','back','backTag','under']){const m=zoneMapper(k);if(m)for(const e of m)zones.push({key:k,...e});}
-  const underImg=(CAMP||SIX||FLAT||BUCKET||HV)?underRowCanvas:null;
-  for(const {p,ox,oy} of sh.placed){
-    const D=q=>[(q[0]+ox)*s,(sh.H-(q[1]+oy))*s];
-    const path=pts=>{const P=new Path2D();pts.forEach((q,i)=>{const d=D(q);i?P.lineTo(d[0],d[1]):P.moveTo(d[0],d[1]);});P.closePath();return P;};
-    const cutP=path(p.cut),netP=path(p.outline);
-    if(p.color){g.fillStyle=p.color;g.fill(cutP);} // bleed: the base color runs out to the cut line
-    const m=p.print;
-    if(m){
-      const {W,NJ,X,Y,T}=m,dv=k=>D([X[k],Y[k]]),tris=[];
-      // texture source for the fabric itself
-      let src=null,sp=null;
-      if(m.kind==='crown'){src=crownCanvas;sp=k=>[(T[k][0]+Math.PI)/TAU*CW,(1-T[k][1])*CH];}
-      else if(m.face==='top'){src=brimCanvas;sp=k=>[(T[k][0]+THB)/(2*THB)*brimCanvas.width,(1-T[k][1])*brimCanvas.height];}
-      else if(underImg){src=underImg;sp=k=>[(T[k][0]+THB)/(2*THB)*underImg.width,(1-T[k][1])*underImg.height];}
-      const st=m.kind==='crown'?2:1;
-      for(let j=0;j<NJ;j+=st){const j1=Math.min(NJ,j+st);for(let i=0;i<W-1;i+=st){const i1=Math.min(W-1,i+st);
-        const a=j*W+i,b=j*W+i1,c=j1*W+i,d=j1*W+i1;tris.push([a,b,c],[b,d,c]);}}
-      if(src)for(const t of tris)texTri(g,src,t.map(sp),t.map(dv),null);
-      // artwork
-      if(!m.noArt){
-        const fine=[];for(let j=0;j<NJ;j++)for(let i=0;i<W-1;i++){const a=j*W+i;fine.push([a,a+1,a+W],[a+1,a+W+1,a+W]);}
-        for(const z of zones){
-          let uvAt=null;
-          if(m.kind==='crown'){
-            const key=z.key==='backTag'?'back':z.key,cov=ZONE_COVER[key];if(!cov||z.side==='frontBrim'||z.side==='under')continue;
-            uvAt=k=>{const [th,a]=T[k];if(!cov(th,a))return null;const q=crownPoint(th,a);return z.uv(z.side,q[0],q[1],q[2]);};
-          }else if(m.face==='top'&&z.side==='frontBrim'){
-            uvAt=k=>{const [th,w]=T[k];if(Math.cos(th)<=0.15)return null;const f=brimFlat(th,w);return z.uv(z.side,f[0],-f[2]*w,0);};
-          }else if(m.face==='under'&&z.side==='under'){
-            uvAt=k=>{const [th,w]=T[k],f=brimFlat(th,w);return z.uv(z.side,f[0],0,f[1]);};
-          }else continue;
-          const U=new Array(X.length);for(let k=0;k<X.length;k++)U[k]=uvAt(k);
-          const iw=z.img.width,ih=z.img.height;
-          for(const t of fine){const u0=U[t[0]],u1=U[t[1]],u2=U[t[2]];if(!u0||!u1||!u2)continue;
-            if(Math.max(u0[0],u1[0],u2[0])<0||Math.min(u0[0],u1[0],u2[0])>1||Math.max(u0[1],u1[1],u2[1])<0||Math.min(u0[1],u1[1],u2[1])>1)continue;
-            texTri(g,z.img,[u0,u1,u2].map(u=>[u[0]*iw,(1-u[1])*ih]),t.map(dv),netP);}
-        }
-      }
-    }
-    // cut line, sewing line and the piece name just under the piece
-    g.lineJoin='round';g.strokeStyle='#111';g.lineWidth=Math.max(1.5,s*0.03);g.setLineDash([]);g.stroke(cutP);
-    if(!p.net){g.strokeStyle='rgba(255,255,255,0.85)';g.lineWidth=Math.max(1.6,s*0.035);g.setLineDash([s*0.3,s*0.18]);g.stroke(netP);
-      g.strokeStyle='rgba(0,0,0,0.6)';g.lineWidth=Math.max(0.8,s*0.015);g.stroke(netP);g.setLineDash([]);}
-    const cx=(p.bb.x0+p.bb.x1)/2+ox,by=p.bb.y0+oy,pm=p.color?nearestPantone(p.color):null;
-    g.textAlign='center';g.fillStyle='#222';g.font=`600 ${Math.round(s*0.62)}px Archivo, Arial, sans-serif`;
-    g.fillText(p.name+(p.qty>1?' (cut '+p.qty+')':''),cx*s,(sh.H-by+0.95)*s);
-    if(p.color){g.font=`${Math.round(s*0.45)}px Archivo, Arial, sans-serif`;g.fillStyle='#555';g.fillText(p.color.toUpperCase()+'  '+pm.name,cx*s,(sh.H-by+1.65)*s);}
-  }
-  // title and the 10 cm check square
-  g.textAlign='left';g.fillStyle='#111';g.font=`700 ${Math.round(s*1)}px Archivo, Arial, sans-serif`;
-  g.fillText('Cap studio printed patterns: '+sh.name+' ('+sh.styleName+')',3*s,2.6*s);
-  g.font=`${Math.round(s*0.5)}px Archivo, Arial, sans-serif`;g.fillStyle='#444';
-  g.fillText(`Real size at ${dpi} DPI. Print at 100% and check the 10 cm square. Solid line = cut, dashed = sew (${SEAM_ALLOW} cm seam allowance, filled as bleed).`,3*s,3.7*s);
-  g.strokeStyle='#111';g.lineWidth=Math.max(1.5,s*0.03);g.strokeRect((sh.W-13)*s,6*s,10*s,10*s);
-  g.textAlign='center';g.font=`${Math.round(s*0.6)}px Archivo, Arial, sans-serif`;g.fillText('10 cm',(sh.W-8)*s,11.2*s);
-  return cv;
-}
-// PNG with its print resolution written in, so it opens at real size
-function pngWithDPI(bytes,dpi){
-  const ppm=Math.round(dpi/0.0254),c=new Uint8Array(21),dv=new DataView(c.buffer);
-  dv.setUint32(0,9);c.set([112,72,89,115],4);dv.setUint32(8,ppm);dv.setUint32(12,ppm);c[16]=1;dv.setUint32(17,crc32(c.subarray(4,17)));
-  const out=new Uint8Array(bytes.length+21);out.set(bytes.subarray(0,33));out.set(c,33);out.set(bytes.subarray(33),54);return out;
-}
-const canvasBytes=(cv,type,q)=>new Promise((res,rej)=>cv.toBlob(b=>b?b.arrayBuffer().then(a=>res(new Uint8Array(a)),rej):rej(new Error('toBlob')),type,q));
-function printedSVG(sh,jpgBytes){
-  let bin='';for(let i=0;i<jpgBytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,jpgBytes.subarray(i,i+0x8000));
-  const mm=v=>(v*10).toFixed(2),Y=v=>((sh.H-v)*10).toFixed(2);
-  let o=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${mm(sh.W)}mm" height="${mm(sh.H)}mm" viewBox="0 0 ${mm(sh.W)} ${mm(sh.H)}">\n`;
-  o+=`<image x="0" y="0" width="${mm(sh.W)}" height="${mm(sh.H)}" preserveAspectRatio="none" xlink:href="data:image/jpeg;base64,${btoa(bin)}"/>\n`;
-  o+='<g id="cut-lines" fill="none" stroke="#111" stroke-width="0.4">\n';
-  for(const p of sh.prims)if(p.t==='poly'&&p.layer==='CUT')o+=`<path d="M${p.pts.map(q=>mm(q[0])+' '+Y(q[1])).join(' L')} Z"/>\n`;
-  o+='</g>\n<g id="sew-lines" fill="none" stroke="#C0392B" stroke-width="0.3" stroke-dasharray="4 2">\n';
-  for(const p of sh.prims)if(p.t==='poly'&&p.layer==='SEW')o+=`<path d="M${p.pts.map(q=>mm(q[0])+' '+Y(q[1])).join(' L')} Z"/>\n`;
-  return o+'</g>\n</svg>\n';
-}
-async function exportPatterns(){
-  const b=$('#patternBtn'),label=b.textContent;b.disabled=true;b.textContent='Flattening…';
-  await new Promise(r=>setTimeout(r,30));
-  try{
-    const sh=patternSheet(),enc=new TextEncoder();
-    const files=[{name:'cap-patterns.dxf',data:enc.encode(sheetToDXF(sh))},{name:'cap-patterns.svg',data:enc.encode(sheetToSVG(sh))},
-      {name:'cap-patterns-preview.png',data:sheetPreviewPNG(sh)}];
-    b.textContent='Printing…';await new Promise(r=>setTimeout(r,30));
-    try{const pc=sheetPrintedCanvas(sh);
-      files.push({name:'cap-patterns-printed.png',data:pngWithDPI(await canvasBytes(pc,'image/png'),sh.dpi)});
-      files.push({name:'cap-patterns-printed.svg',data:enc.encode(printedSVG(sh,await canvasBytes(pc,'image/jpeg',0.9)))});
-      pc.width=pc.height=1;}
-    catch(e){console.warn('printed layout skipped',e);}
-    files.push({name:'cap-cut-list.txt',data:enc.encode(sheetCutList(sh))});
-    saveBlob(makeZip(files),'cap-patterns.zip');
-  }catch(e){console.warn(e);toast('The patterns couldn’t be created. Try again.');}
-  finally{b.disabled=false;b.textContent=label;}
-}
-$('#patternBtn').addEventListener('click',exportPatterns);
-
 /* ---------- 360° turntable video (MP4) ----------
    Frames are rendered one by one and encoded with the browser's H.264 encoder (WebCodecs), then packed
    into an MP4 by the small writer below, so the loop is smooth and seamless regardless of computer speed.
@@ -3488,6 +3107,114 @@ function dimensionFiles(){
   for(const [n,how,cm] of rows)csv+=[n,fracIn(cm),(cm/IN_CM).toFixed(3),cm.toFixed(2),how].map(q).join(',')+'\n';
   return[{name:'cap-dimensions.txt',data:enc.encode(txt)},{name:'cap-dimensions.csv',data:enc.encode(csv)}];
 }
+/* ---------- supplier order details: every spec of the cap as plain text, ready to paste into a supplier message ---------- */
+// the artwork file saved for a spot: the original vector, or the uploaded picture as a full-size PNG
+function artFileName(k){const z=ZONES[k];if(z.source!=='image'||!(z.imageOrig||z.image))return null;
+  const vec=z.vector&&z.vector.data,ext=vec?(z.vector.kind==='svg'?'svg':'pdf'):'png';
+  const base=((vec&&z.vector.name)||z.imageName||k).replace(/\.[a-z0-9]+$/i,'').replace(/[^a-z0-9-_ ]/gi,'').trim().replace(/\s+/g,'-')||k;
+  if(!vec&&(k==='left'||k==='right')&&ZONES.left.image&&ZONES.left.image===ZONES.right.image)return'cap-art-sides-'+base+'.png';
+  return'cap-art-'+k+'-'+base+'.'+ext;}
+function fullResPNG(img){if(!img)return null;const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;if(!w||!h)return null;
+  const sc=Math.min(1,4000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*sc);c.height=Math.round(h*sc);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/png');}
+function orderDetailsText(){
+  const m=MEAS,L=[],P=s=>L.push(s),styleName={camp:'Camp cap',trucker:'Trucker cap',sixpanel:'6-panel cap',flat:'Flat brim snapback',dad:'Dad hat',bucket:'Bucket hat',visor:'Low crown visor',hvisor:'High crown visor'}[STYLE]||'5-panel cap';
+  const name=($('#designName')&&$('#designName').value.trim())||'';
+  const inCm=c=>fracIn(c)+' ('+c.toFixed(1)+' cm)';
+  const pms=hex=>{if(!hex)return'';hex=hex.toUpperCase();const p=nearestPantone(hex);return(p.d<1?p.name:'closest '+p.name)+', HEX '+hex;};
+  const same=(a,b)=>a&&b&&a.toUpperCase()===b.toUpperCase();
+  P('CAP ORDER DETAILS'+(name?' – '+name:''));
+  P('');
+  P('STYLE');
+  P('- '+styleName+': '+(($('#styleNote')&&$('#styleNote').textContent)||'').trim());
+  const structured=!(DAD||CAMP||BUCKET);
+  if(!VISOR&&!BUCKET)P('- Construction: '+(structured?'structured (stiff buckram-backed front)':'unstructured (soft, no buckram)')+(SIX||FLAT||CAMP?', flat bill':HV||VISOR?', pre-curved bill':DAD?', gently curved bill':', curved bill'));
+  if(!BUCKET&&!VISOR)P('- Panels: '+(TRUCK?'6 (2 front panels, mesh sides and back)':SIX?'6 (front panel under an arched seam, top panel, sides and back)':(FLAT||DAD)?'6':CAMP?'5 (front panel, two side panels, two crown panels)':'5'));
+  P('');
+  P('SIZE');
+  P('- Head size: '+inCm(m.head)+(FITTED?', fitted (fits size '+fittedSize(m.head)+')':', adjustable, sewn to fit size '+fittedSize(m.head)+' at the middle setting'));
+  P('- '+(VISOR?'Band height':'Crown height')+': '+inCm(m.crown)+(VISOR?' at the center front':' at the center front, button not included'));
+  P('- '+(BUCKET?'Brim width':'Bill length')+': '+inCm(m.billL)+(BUCKET?' at the front':' at the center, along the top of the bill'));
+  if(!BUCKET)P('- Bill width: '+inCm(m.billWFlat)+' laid flat ('+inCm(m.billWWorn)+' across once curved)');
+  P('- Full measured drawing: see the dimension sheet image (cap-12-dimensions.png)');
+  P('');
+  P('COLORS (Pantone Solid Coated, with HEX)');
+  const recolored=PANELS.some(([k])=>colors[k]);
+  if(recolored){for(const [k,label] of PANELS)P('- '+label+' panel: '+pms(eff(k)));}
+  else P('- Crown (all panels): '+pms(colors.crown));
+  if(TRUCK&&!recolored)P('- Mesh (side and back panels): '+pms(eff('mesh')));
+  P('- Brim top: '+pms(colors.brim));
+  P('- Underbrim: '+pms(colors.under)+(same(colors.under,colors.brim)?' (same as brim top)':''));
+  P('- Crown stitching: '+pms(eff('stitchCrown')));
+  P('- Brim stitching: '+pms(eff('stitchBrim'))+(BRIM_ROWS.length?', '+BRIM_ROWS.length+' row'+(BRIM_ROWS.length>1?'s':'')+' of stitching on the bill':''));
+  if(!CAMP&&!BUCKET&&!VISOR)P('- Top button: '+pms(colors.button)+', fabric-covered');
+  if(TRUCK||DAD||FLAT||CAMP)P('- Eyelets: embroidered, '+pms(FLAT&&!colors.stitchCrown?shade(colors.crown,isDark(colors.crown)?0.12:-0.18):eff('stitchCrown')));
+  P('');
+  P('FEATURES');
+  P('- Rope: '+(ropeOn?'yes, across the front above the bill, '+pms(colors.rope):'no rope'));
+  if(!CAMP&&!TRUCK&&!DAD&&!FLAT&&!VISOR)P('- Laser perforation: '+(perforated?(BUCKET?'yes, a perforated band around the lower crown':'yes, on the side and back panels'):'none'));
+  if(TRUCK)P('- Mesh: breathable trucker mesh on the side and back panels');
+  if(BUCKET)P('- Closure: none (pull-on)');
+  else if(FITTED)P('- Closure: fitted, closed back (no strap or opening)');
+  else{P('- Closure: '+CLOSURES[CLOSURE].toLowerCase()+'. '+CLOSURE_PART()+' color: '+pms(colors.strap));
+    if(HAS_HW)P('- Metal hardware (buckle, slides or grommets): '+pms(eff('hardware')));
+    P('- Binding tape around the back opening: '+pms(eff('binding')));}
+  P('- Sweatband: '+pms(eff('sweat')));
+  P('- Inside lining: '+pms(eff('lining')));
+  const tapeBits=[];if(tapeText.img)tapeBits.push('printed with our repeating tape artwork (cap-art-seam-tape.png, attached)');
+  if((tapeText.text||'').trim())tapeBits.push('printed text “'+tapeText.text.trim()+'” in '+pms(tapeText.color)+(tapeText.repeat?', repeated along the tape':''));
+  P('- Inside seam tape: '+pms(eff('tape'))+(tapeBits.length?', '+tapeBits.join('; '):''));
+  P('');
+  // decoration, spot by spot
+  const METHOD={none:'Printed (screen print or heat transfer)',embroidered:'Flat embroidery',patch:'Square patch, sewn on',circle:'Circle patch, sewn on',tag:'Woven label, sewn on',tpu:'TPU raised rubber heat transfer'};
+  const WHERE={front:'Front panel',left:'Left side panel (wearer’s left)',right:'Right side panel (wearer’s right)',back:'Back, above the closure',backTag:'Back tag, beside the closure',under:'Underside of the bill',inside:'Inside the front panels',inTag:'Inside label on the sweatband'};
+  const spots=ZONE_KEYS.filter(k=>ZONES[k]&&ZONES[k].tex);
+  const sizeOf=cv=>{if(!cv)return null;const g=cv.getContext('2d'),d=g.getImageData(0,0,cv.width,cv.height).data;let x0=cv.width,y0=cv.height,x1=-1,y1=-1;
+    for(let y=0;y<cv.height;y+=2)for(let x=0;x<cv.width;x+=2)if(d[(y*cv.width+x)*4+3]>128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    return x1<0?null:{x0,y0,x1,y1,cw:cv.width,ch:cv.height};};
+  P('LOGOS AND DECORATION'+(spots.length?'':': none'));
+  let n=0;
+  for(const k of spots){const z=ZONES[k];n++;
+    P(n+'. '+WHERE[k]);
+    P('   Method: '+(METHOD[z.backing]||'Printed'));
+    const full=buildArt(k),art=buildArt(k,'art')||full,b=sizeOf(art);
+    if(b&&full&&k!=='under'&&k!=='inside'){const cmPx=z.size/full.width,w=(b.x1-b.x0+2)*cmPx,h=(b.y1-b.y0+2)*cmPx;
+      if(['patch','circle','tag'].includes(z.backing)){P('   '+(z.backing==='tag'?'Label':'Patch')+' size: about '+inCm(z.size)+' wide × '+inCm(full.height*cmPx)+' tall');
+        P('   '+(z.backing==='tag'?'Label':'Patch')+' color: '+pms(z.backingColor));}
+      P('   Logo size: about '+inCm(w)+' wide × '+inCm(h)+' tall');}
+    else if(k==='under'||k==='inside')P('   Size: '+(z.fit==='fill'?'covers the whole '+(k==='under'?'underside of the bill':'inside front'):'about '+inCm(z.size)+' wide'));
+    if(k==='front'){const off=Math.abs(z.h)<0.25?'centered left to right':inCm(Math.abs(z.h))+' toward the wearer’s '+(z.h<0?'right':'left')+' of center';
+      P('   Position: '+off+', center of the logo '+inCm(z.v)+' above the bill seam');}
+    else if(k==='left'||k==='right')P('   Position: center of the logo '+inCm(Math.max(0,z.v))+' above the bottom edge of the crown');
+    else if(k==='back')P('   Position: centered over the back opening, center of the logo '+inCm(z.v)+' above the bottom edge');
+    if(z.source==='text'&&z.text.trim())P('   Text: “'+z.text.trim().replace(/\n/g,' / ')+'”, '+((FONTS[z.font]&&FONTS[z.font].label)||z.font)+' lettering, '+pms(z.textColor));
+    else{const pal=art?artPalette(art,5).filter(c=>c.share>0.04):[];
+      if(pal.length)P('   '+(z.backing==='embroidered'?'Thread colors':'Logo colors')+': '+pal.map(c=>pms(c.hex)+' ('+Math.round(c.share*100)+'%)').join('; '));}
+    const f=artFileName(k);P('   Artwork file: '+(f?f+(z.vector&&z.vector.data?' (vector, attached)':' (attached)'):z.source==='text'?'typed text, no file needed':'shown in the attached mockup images'));
+    if(k==='left'&&spots.includes('right')&&ZONES.right.image&&ZONES.right.image===z.image)P('   Same logo on both sides');
+  }
+  P('');
+  P('PLEASE QUOTE');
+  P('- Unit price at our quantity: ____ pcs');
+  P('- Fabric you recommend for this style (and other options)');
+  P('- Sample cost and sample lead time');
+  P('- Any setup, digitizing or mold fees for the logos');
+  P('- Production lead time and shipping cost');
+  P('');
+  P('Attached: mockup images from 8 angles, color callout sheets, the dimension sheet'+(spots.some(k=>artFileName(k))||tapeText.img?' and the artwork files':'')+'.');
+  return L.join('\n');
+}
+function openOrderDetails(){
+  const dlgO=$('#orderDlg');let txt='';try{txt=orderDetailsText();}catch(e){console.warn(e);txt='The order details couldn’t be put together. Try again after the hat finishes loading.';}
+  $('#orderText').value=txt;if(dlgO.showModal)dlgO.showModal();else dlgO.setAttribute('open','');
+}
+$('#orderBtn').addEventListener('click',openOrderDetails);
+$('#orderClose').addEventListener('click',()=>$('#orderDlg').close());
+$('#orderCopy').addEventListener('click',async()=>{const ta=$('#orderText');let ok=false;
+  try{await navigator.clipboard.writeText(ta.value);ok=true;}catch(e){}
+  if(!ok){try{ta.focus();ta.select();ok=document.execCommand('copy');}catch(e){}}
+  $('#orderCopy').textContent=ok?'Copied':'Select the text and copy it';setTimeout(()=>{$('#orderCopy').textContent='Copy to clipboard';},2200);});
+$('#orderSave').addEventListener('click',()=>saveBlob(new Blob([$('#orderText').value],{type:'text/plain'}),'cap-order-details.txt'));
 saveBtn.addEventListener('click',async()=>{
   saveBtn.disabled=true;const label=saveBtn.textContent;saveBtn.textContent='Rendering…';
   await new Promise(r=>setTimeout(r,30));
@@ -3515,9 +3242,11 @@ saveBtn.addEventListener('click',async()=>{
   if(!files.length){toast('The images couldn’t be created. Try again.');return;}
   try{files.push(...colorSpecFiles());}catch(e){console.warn('color spec skipped',e);}
   try{files.push(...dimensionFiles());}catch(e){console.warn('dimension spec skipped',e);}
-  try{for(const k of ZONE_KEYS){const z=ZONES[k];if(z.source==='image'&&z.vector&&z.vector.data){ // original vector artwork, ready for the decorator
-    const ext=z.vector.kind==='svg'?'svg':'pdf',base=(z.vector.name||k).replace(/\.[a-z0-9]+$/i,'').replace(/[^a-z0-9-_ ]/gi,'').trim().replace(/\s+/g,'-')||k;
-    files.push({name:'cap-art-'+k+'-'+base+'.'+ext,data:dataURLBytes(z.vector.data)});}}}catch(e){console.warn('vector art skipped',e);}
+  try{files.push({name:'cap-order-details.txt',data:new TextEncoder().encode(orderDetailsText())});}catch(e){console.warn('order details skipped',e);}
+  try{const done=new Set();for(const k of ZONE_KEYS){const z=ZONES[k],f=artFileName(k);if(!f||done.has(f))continue; // the original artwork for each spot, ready for the decorator
+    if(z.vector&&z.vector.data)files.push({name:f,data:dataURLBytes(z.vector.data)});
+    else{const u=fullResPNG(z.imageOrig||z.image);if(u)files.push({name:f,data:dataURLBytes(u)});}done.add(f);}
+    if(tapeText.img&&TAPE_IMG.naturalWidth){const u=fullResPNG(TAPE_IMG);if(u)files.push({name:'cap-art-seam-tape.png',data:dataURLBytes(u)});}}catch(e){console.warn('artwork files skipped',e);}
   saveBlob(makeZip(files),'cap-mockup-views.zip');
 });
 async function saveBlob(blob,filename){
@@ -5495,12 +5224,6 @@ Promise.race([Promise.all(['sans','script','serif'].map(loadFont)),new Promise(r
     document.title=(SHARED.name||'Cap design')+' (3D cap preview)';}
 });
 })();
-</script>
-<script>
-/* Register the service worker so Cap studio can be installed and opened offline (needs https or localhost). */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
-}
 </script>
 </body>
 </html>

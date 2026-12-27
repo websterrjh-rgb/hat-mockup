@@ -2127,16 +2127,21 @@ function updateLoopTag(){
   const sg=z.tagSide==='right'?-1:1,th0=Math.PI-OPEN_W,H=loopTagH(),NU=10,NV=16,pos=[],uv=[],idx=[],pos2=[];
   // angle per cm of arc at the opening edge
   const p0=crownPoint(sg*th0,0),p1=crownPoint(sg*(th0+0.01),0),dpc=0.01/Math.hypot(p1[0]-p0[0],p1[2]-p0[2]);
-  // sewn into the edge for its first fifth, then it hangs out over the closure and drapes back onto the strap
-  const SEWN=0.2,thA=th0+LOOP.w*SEWN*dpc,thB=th0-LOOP.w*(1-SEWN)*dpc;
-  const face=CLOSURE==='snap'?R_OUT:CLOSURE==='bungee'?null:CLOSURE==='webbing'?0.94:STRAP_R0; // outer face of the strap, as a share of the crown radius
+  // Across the label, s runs from its outer edge on the crown (s=0) to its free edge over the opening (s=1).
+  // The first quarter is sewn flat onto the crown at the opening's edge; the rest leaves the crown in a straight
+  // line and hangs out over the closure, curling very slightly away from the hat, never back into it.
+  const SEWN=0.25,dS=d=>sg*(Math.PI-d),dEdge=OPEN_W;
   for(let j=0;j<=NV;j++){const y=0.08+H*j/NV;
-    for(let i=0;i<=NU;i++){const t=i/NU,th=sg*(thA+(thB-thA)*t),a=aForHeight(th,y),q=crownPoint(th,a);
-      let nx=Math.sin(th)/A,nz=Math.cos(th)/B;const nl=Math.hypot(nx,nz);nx/=nl;nz/=nl;
-      const lift=0.09+0.03*Math.sin(Math.PI*Math.min(1,t/SEWN)/2);let x=q[0]+nx*lift,z=q[2]+nz*lift;
-      if(t>SEWN&&face){const u=(t-SEWN)/(1-SEWN),k=0.8*u*u*(3-2*u),sp=snapPt(th,y,face);x+=(sp.x+nx*0.14-x)*k;z+=(sp.z+nz*0.14-z)*k;}
+    const te=dS(dEdge),ae=aForHeight(te,y),pe=crownPoint(te,ae),te2=dS(dEdge-0.004),pe2=crownPoint(te2,aForHeight(te2,y));
+    let ex=Math.sin(te)/A,ez=Math.cos(te)/B;{const l=Math.hypot(ex,ez);ex/=l;ez/=l;}
+    let tx=pe2[0]-pe[0],tz=pe2[2]-pe[2];{const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;} // along the crown, toward the opening
+    for(let i=0;i<=NU;i++){const s=i/NU;let x,z,nx,nz;
+      if(s<=SEWN){const d=dEdge+LOOP.w*(SEWN-s)*dpc,th=dS(d),q=crownPoint(th,aForHeight(th,y));
+        nx=Math.sin(th)/A;nz=Math.cos(th)/B;const l=Math.hypot(nx,nz);nx/=l;nz/=l;x=q[0]+nx*0.11;z=q[2]+nz*0.11;}
+      else{const u=(s-SEWN)/(1-SEWN),run=LOOP.w*(s-SEWN),curl=0.12*u*u;nx=ex;nz=ez;
+        x=pe[0]+ex*0.11+tx*run+ex*curl;z=pe[2]+ez*0.11+tz*run+ez*curl;}
       pos.push(x,y,z);pos2.push(x-nx*0.05,y,z-nz*0.05);
-      uv.push(sg>0?t:1-t,j/NV);}} // read left to right from behind
+      uv.push(sg>0?s:1-s,j/NV);}} // reads left to right from behind
   for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const a=j*(NU+1)+i,b=a+1,c=a+NU+1,d=c+1;if(sg>0)idx.push(a,c,b,b,c,d);else idx.push(a,b,c,b,d,c);}
   const tex=new THREE.CanvasTexture(loopTagCanvas());tex.encoding=THREE.sRGBEncoding;tex.anisotropy=maxAniso;
   if(!loopMesh){loopMesh=new THREE.Group();
